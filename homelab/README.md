@@ -17,8 +17,8 @@ and its database migrations; the image only ships `backend/`), in
 `frontend/src/features/activityTags/`, `frontend/src/features/trainingLog/`,
 `frontend/src/features/lapIntensity/` and `frontend/src/features/trainingLoad/` and their
 `activityTags.json` / `trainingLog.json` / `lapIntensity.json` / `trainingLoad.json` locale files,
-in `frontend/src/features/gearMileage/` and `frontend/src/features/healthCharts/`, in
-`frontend/vite.config.homelab.ts`, in `backend/app/.gitignore`, in
+in `frontend/src/features/gearMileage/`, `frontend/src/features/healthCharts/` and
+`frontend/src/features/activityGap/`, in `frontend/vite.config.homelab.ts`, in `backend/app/.gitignore`, in
 `.github/workflows/homelab-image.yml` and in `CLAUDE.md`. Keep it that way where possible:
 **a new file never conflicts with an upstream merge; an edit to an upstream file can.** The
 unavoidable edits to upstream files are small and marked with a `homelab fork` comment, so
@@ -193,6 +193,7 @@ the schema (see `backend/tests/homelab/test_activity_tags.py`).
 | `homelab.sleep_hrv` | Nightly HRV from Eight Sleep: `(user_id → users.id ON DELETE CASCADE, date, hrv_ms, avg_7d_ms, baseline_ms, range_low_ms, range_high_ms, source)`, PK `(user_id, date)`. Rebuilt by the sync's daily history run | `hl0005` |
 | `homelab.withings_tokens` | One row per user who linked Withings: `(user_id → users.id ON DELETE CASCADE, withings_userid, access_token, refresh_token, expires_at, scope, updated_at)`, both tokens Fernet-encrypted with `FERNET_KEY`. Dropping it only unlinks Withings | `hl0007` |
 | `homelab.sleep_heart_rate` | Nightly sleeping heart rate from Eight Sleep, same shape in bpm: `(user_id, date, hr_bpm, avg_7d_bpm, baseline_bpm, range_low_bpm, range_high_bpm, source)`, PK `(user_id, date)`. `hr_bpm` duplicates `health_sleep.resting_heart_rate`; the rest has no upstream column | `hl0006` |
+| `homelab.activity_gaps` | Each run's grade-adjusted pace: `(activity_id → activities.id ON DELETE CASCADE, gap_pace s/m like activities.pace, status ∈ ok/indoor/no_data, activity_type, computed_at)`, PK `activity_id`. A cache; `gap_pace` is null unless `status` is `ok` | `hl0009` |
 
 **Lap intensity and training-log quality.** A lap's effective intensity is its override, else
 the recorded `activity_laps.intensity`, else `active` (FIT's default, what a lap of an
@@ -230,6 +231,42 @@ The tag keys match Strava's run `workout_type` (1 race, 2 long run, 3 workout). 
 Strava-sourced comparison should store Strava's value in its own table (for example
 `homelab.activity_strava_workout_type`) rather than as rows here, so the user's own tags and
 Strava's stay separately comparable.
+
+### Grade-adjusted pace (GAP)
+
+Each run's GAP, shown as a tile beside Avg pace on the activity page (not on the home feed,
+which shares the tile grid) and stored in `homelab.activity_gaps` for other workspaces. Code in
+`backend/app/homelab/activity_gap/` and `frontend/src/features/activityGap/`.
+
+- **Rule.** GAP is `activities.pace` divided by the run's grade-adjusted to actual distance
+  ratio, from the laps' Strava-curve model (`activity_laps/gap.py`). Starting from the recorded
+  pace keeps both on timer time, so they differ only by the hills. Training load's GAP speed is
+  over moving time (Intervals' rule), so the two differ on a run with long stops: id 895 (7:57/mi,
+  15 min stopped) is 7:56 here and 7:04 there. The owner chose timer time on 2026-11-22.
+- **No GAP** (null, no tile) for indoor runs (types 3 and 40, and tracker `zwift`: the 102 Zwift
+  runs of 2023-24 are typed as ordinary runs with the virtual course's elevation), and, as
+  `no_data`, for a run with no GPS track, no speed or elevation stream, or a speed stream that
+  covers under 90% of its distance (ids 1858 and 2134). Walks and hikes have no row.
+- **Checked on 2026-11-22** on a copy of production: 1,157 of 1,446 runs have one. It is 1-2 s/mi
+  quicker than pace on a typical run, 31 s/mi on `50m Hilly` (id 2462, 10:11 to 9:40).
+- **Filled without anyone opening a run.** `sync.py` computes missing rows, and rows whose
+  activity changed type, at startup (the first start does all history in a few seconds) and every
+  5 minutes. The owner's activity page also computes a missing row. To recompute everything,
+  `DELETE FROM homelab.activity_gaps`; do that after rewriting speed streams
+  (`fit_speed_backfill`).
+- **Other viewers** see it when pace, speed and elevation are all visible to them.
+- **From another workspace**, one join (seconds per mile; the local-time and read-only rules are in that
+  workspace's docs):
+
+  ```sql
+  SELECT a.id, a.name, a.pace * 1609.344 AS pace_s_mi, g.gap_pace * 1609.344 AS gap_s_mi
+  FROM activities a LEFT JOIN homelab.activity_gaps g ON g.activity_id = a.id
+  WHERE a.activity_type IN (1, 2, 3, 34, 40);
+  ```
+
+  Over the API it is `GET /api/v1/homelab/activity_gap?activity_id=`.
+- **Upstream edits**: job registration in `main.py`, an `after-<tile>` slot in
+  `ActivityMetricsGrid.vue`, and its use in `ActivityDetailView.vue`.
 
 ### Training load (Intervals.icu-style)
 

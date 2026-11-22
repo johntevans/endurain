@@ -22,6 +22,7 @@ import ActivityMetricsGrid from '@/features/activities/components/ActivityMetric
 import ActivityPrivacyAlerts from '@/features/activities/components/ActivityPrivacyAlerts.vue'
 import ActivityStreamChart from '@/features/activities/components/ActivityStreamChart.vue'
 import ActivityWorkoutSets from '@/features/activities/components/ActivityWorkoutSets.vue'
+import ActivityGapPill from '@/features/activityGap/components/ActivityGapPill.vue' // homelab fork
 import WorkoutIntervalsTable from '@/features/lapIntensity/components/WorkoutIntervalsTable.vue' // homelab fork
 import {
   useActivityExerciseTitlesQuery,
@@ -294,7 +295,12 @@ const notFound = computed(() => !isPending.value && !isError.value && activity.v
           :owner="owner"
         />
         <div class="border-t border-border pt-4">
-          <ActivityMetricsGrid :activity="activity" :units="units" :visibility="metricVisibility" />
+          <ActivityMetricsGrid :activity="activity" :units="units" :visibility="metricVisibility">
+            <!-- homelab fork: GAP beside pace -->
+            <template #after-pace>
+              <ActivityGapPill :activity="activity" :units="units" />
+            </template>
+          </ActivityMetricsGrid>
         </div>
       </Card>
 

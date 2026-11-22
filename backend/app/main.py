@@ -39,6 +39,7 @@ import core.problem_details as core_problem_details
 import core.rate_limit as core_rate_limit
 import core.scheduler as core_scheduler
 import core.signing as core_signing
+import homelab.activity_gap.sync as homelab_activity_gap_sync  # homelab fork
 import homelab.db_migrations as homelab_db_migrations  # homelab fork
 import homelab.eight_sleep.sync as homelab_eight_sleep_sync  # homelab fork
 import homelab.withings.sync as homelab_withings_sync  # homelab fork
@@ -232,6 +233,7 @@ async def startup_event(fastapi_app: FastAPI) -> None:
             *garmin_scheduled_jobs.recurring_jobs(),
         ]
     )
+    homelab_activity_gap_sync.register_jobs()  # homelab fork: grade-adjusted pace of new runs
     homelab_eight_sleep_sync.register_jobs()  # homelab fork: Eight Sleep sleep sync
     homelab_withings_sync.register_jobs()  # homelab fork: Withings weight sync
 

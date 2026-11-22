@@ -4,6 +4,8 @@ from fastapi import APIRouter, Depends
 
 import core.config as core_config
 import modules.auth.dependencies as auth_dependencies
+from homelab.activity_gap import public_router as activity_gap_public_router
+from homelab.activity_gap import router as activity_gap_router
 from homelab.activity_tags import public_router as activity_tags_public_router
 from homelab.activity_tags import router as activity_tags_router
 from homelab.eight_sleep import router as sleep_metrics_router
@@ -25,6 +27,17 @@ router.include_router(
     activity_tags_public_router.router,
     prefix=core_config.ROOT_PATH + "/public/homelab/activity_tags",
     tags=["homelab_public_activity_tags"],
+)
+router.include_router(
+    activity_gap_router.router,
+    prefix=core_config.ROOT_PATH + "/homelab/activity_gap",
+    tags=["homelab_activity_gap"],
+    dependencies=[Depends(auth_dependencies.validate_access_token)],
+)
+router.include_router(
+    activity_gap_public_router.router,
+    prefix=core_config.ROOT_PATH + "/public/homelab/activity_gap",
+    tags=["homelab_public_activity_gap"],
 )
 router.include_router(
     lap_intensity_router.router,

@@ -2427,6 +2427,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/homelab/activity_gap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Activity Gap
+         * @description Grade-adjusted pace of an activity, visibility-checked.
+         */
+        get: operations["read_activity_gap_api_v1_homelab_activity_gap_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/homelab/activity_tags": {
         parameters: {
             query?: never;
@@ -4200,6 +4220,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/homelab/activity_gap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Public Activity Gap
+         * @description Grade-adjusted pace of a public, shareable activity.
+         */
+        get: operations["read_public_activity_gap_api_v1_public_homelab_activity_gap_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/homelab/activity_tags": {
         parameters: {
             query?: never;
@@ -5507,6 +5547,22 @@ export interface components {
             id: number;
             /** Wkt Step Name */
             wkt_step_name: string;
+        };
+        /**
+         * ActivityGapRead
+         * @description One activity's grade-adjusted pace.
+         */
+        ActivityGapRead: {
+            /**
+             * Activity Id
+             * @description Activity ID
+             */
+            activity_id: number;
+            /**
+             * Gap Pace
+             * @description Grade-adjusted average pace in s/m; null for anything but an outdoor run with usable streams
+             */
+            gap_pace?: number | null;
         };
         /**
          * ActivityIngestionJobRead
@@ -16388,6 +16444,47 @@ export interface operations {
             };
         };
     };
+    read_activity_gap_api_v1_homelab_activity_gap_get: {
+        parameters: {
+            query: {
+                /** @description Activity ID */
+                activity_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityGapRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     read_activities_tags_api_v1_homelab_activity_tags_get: {
         parameters: {
             query: {
@@ -18819,6 +18916,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_ActivityWorkoutStepsRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_public_activity_gap_api_v1_public_homelab_activity_gap_get: {
+        parameters: {
+            query: {
+                /** @description Activity ID */
+                activity_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityGapRead"];
                 };
             };
             /** @description Validation Error */

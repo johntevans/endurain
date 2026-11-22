@@ -23,15 +23,16 @@ const tiles = computed(() => buildActivityMetrics(props.activity, props.units, p
 
 <template>
   <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-3">
-    <MetricPill
-      v-for="tile in tiles"
-      :key="tile.key"
-      :label="t(tile.labelKey)"
-      :value="tile.value"
-      :unit="tile.unit"
-      :accent="tile.accent"
-      class=""
-    />
+    <template v-for="tile in tiles" :key="tile.key">
+      <MetricPill
+        :label="t(tile.labelKey)"
+        :value="tile.value"
+        :unit="tile.unit"
+        :accent="tile.accent"
+        class=""
+      />
+      <slot :name="`after-${tile.key}`" /><!-- homelab fork: GAP, on the activity page only -->
+    </template>
     <ActivityLoadPill :activity="activity" /><!-- homelab fork: owner's training load -->
   </div>
 </template>
