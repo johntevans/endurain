@@ -5,7 +5,7 @@
 #   dev up              start it; builds the image and seeds on first run
 #   dev down            stop it (data kept)
 #   dev rebuild         rebuild endurain-dev:local (backend deps or baked frontend changed)
-#   dev logs [svc]      follow logs (backend, frontend, postgres, redis)
+#   dev logs [svc]      follow logs (backend, frontend, postgres)
 #   dev psql            psql into the dev database
 #   dev status          containers and URLs
 #   dev reset           stop and DELETE the dev database, node_modules and data

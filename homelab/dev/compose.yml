@@ -34,8 +34,6 @@ services:
       BEHIND_PROXY: "false"
       TZ: America/Los_Angeles
       LOG_LEVEL: ${ENDURAIN_DEV_LOG_LEVEL:-info}
-      RATE_LIMIT_STORAGE_URI: redis://redis:6379/0
-      AUTH_SECURITY_STORAGE_URI: redis://redis:6379/0
     entrypoint: ["/bin/sh", "/homelab/backend-dev.sh"]
     volumes:
       # Source over the image's copy, so edits apply without a rebuild. A change
@@ -50,8 +48,6 @@ services:
       - "8092:8080"
     depends_on:
       postgres:
-        condition: service_healthy
-      redis:
         condition: service_healthy
 
   frontend:
@@ -97,15 +93,6 @@ services:
       - pgdata:/var/lib/postgresql
     ports:
       - "127.0.0.1:5433:5432"
-
-  redis:
-    container_name: endurain-dev-redis
-    image: redis:8-alpine@sha256:09160599abd229764c0fb44cb6be640294e1d360a54b19985ab4843dcf2d90f1
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
 
 volumes:
   pgdata:
