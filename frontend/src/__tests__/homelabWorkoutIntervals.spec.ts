@@ -85,7 +85,7 @@ describe('groupWorkIntervals', () => {
 
   it('totals an interval like Garmin: summed time and distance, pace from them', () => {
     const first = groupWorkIntervals(nsmLong()).intervals[0]!
-    expect(first.totals.elapsedTime).toBe(600)
+    expect(first.totals.time).toBe(600)
     expect(first.totals.distance).toBe(2266)
     expect(first.totals.avgPace).toBeCloseTo(600 / 2266)
     // Heart rate is time-weighted; max is the max.
@@ -98,7 +98,7 @@ describe('groupWorkIntervals', () => {
 
   it('totals every interval together', () => {
     const { total } = groupWorkIntervals(nsmLong())
-    expect(total.elapsedTime).toBe(1800)
+    expect(total.time).toBe(1800)
     expect(total.distance).toBe(1609 + 657 + 1609 + 645 + 1609 + 672)
   })
 
@@ -126,6 +126,41 @@ describe('totalLaps', () => {
 
   it('leaves GAP empty when no lap has one', () => {
     expect(totalLaps([makeLap('active', 1000, 300)]).gapSpeed).toBeNull()
+  })
+})
+
+/** A real session with the watch paused 45 s in the third rep's first lap. */
+function pausedSteady(): ActivityLap[] {
+  return [
+    makeLap('warmup', 1609, 542),
+    makeLap('active', 1609, 429.7, { totalElapsedTime: 474.6 }),
+    makeLap('active', 188, 50.3),
+    makeLap('cooldown', 1609, 500),
+  ]
+}
+
+describe('pauses', () => {
+  it('leaves them out of the time, pace, averages and cumulative time', () => {
+    const { intervals, total } = groupWorkIntervals(pausedSteady())
+    const { totals } = intervals[0]!
+    expect(totals.time).toBeCloseTo(480)
+    expect(totals.elapsedTime).toBeCloseTo(524.9)
+    expect(totals.pause).toBeCloseTo(44.9)
+    expect(totals.avgPace).toBeCloseTo(480 / 1797)
+    expect(intervals[0]!.cumulativeTime).toBeCloseTo(1022)
+    expect(total.pause).toBeCloseTo(44.9)
+  })
+
+  it('weights averages by lap time', () => {
+    const totals = totalLaps([
+      makeLap('active', 1000, 300, { totalElapsedTime: 900, avgHeartRate: 130 }),
+      makeLap('active', 1000, 300, { avgHeartRate: 150 }),
+    ])
+    expect(totals.avgHeartRate).toBeCloseTo(140)
+  })
+
+  it('are absent when no lap was paused', () => {
+    expect(groupWorkIntervals(nsmLong()).total.pause).toBeNull()
   })
 })
 
@@ -175,12 +210,13 @@ describe('WorkoutIntervalsTable', () => {
       .find('tbody tr')
       .findAll('td')
       .map((td) => td.text())
-    // Int, Lap, Time, Cumulative time, Distance, Pace…
-    expect(first.slice(0, 5)).toEqual(['1', '', '10:00.0', '24:02.0', '1.41 mi'])
+    // Int, Lap, Cumulative time, Distance, Pace… and Time, Elapsed last.
+    expect(first.slice(0, 4)).toEqual(['1', '', '24:02.0', '1.41 mi'])
+    expect(first.slice(-2)).toEqual(['10:00.0', '10:00.0'])
     const rows = wrapper.findAll('tbody tr')
     const total = rows[rows.length - 1]!.findAll('td').map((td) => td.text())
     expect(total[0]).toBe('Total')
-    expect(total[2]).toBe('30:00.0')
+    expect(total[total.length - 2]).toBe('30:00.0')
   })
 
   it('puts a one-lap interval on a single row naming its lap', () => {
@@ -193,5 +229,19 @@ describe('WorkoutIntervalsTable', () => {
     const rows = wrapper.findAll('tbody tr')
     expect(rows.map((tr) => tr.attributes('data-kind'))).toEqual(['interval', 'interval', 'total'])
     expect(rows[1]!.findAll('td')[1]!.text()).toBe('4')
+  })
+
+  it('flags the paused lap and its interval, but not the total', () => {
+    const rows = mountTable(pausedSteady()).findAll('tbody tr')
+    const flags = rows.map((tr) => {
+      const flag = tr.find('[data-testid="lap-pause"]')
+      return flag.exists() ? flag.attributes('title') : null
+    })
+    expect(rows.map((tr) => tr.attributes('data-kind'))).toEqual([
+      'interval', 'lap', 'lap', 'total',
+    ]) // prettier-ignore
+    expect(flags).toEqual(['Paused 0:45', 'Paused 0:45', null, null])
+    const times = rows[0]!.findAll('td').map((td) => td.text())
+    expect(times.slice(-2)).toEqual(['08:00.0', '08:44.9'])
   })
 })

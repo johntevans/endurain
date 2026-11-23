@@ -15,8 +15,9 @@ here; a port, env var or vhost is fixed there.
 Everything the fork adds lives under `homelab/`, in `backend/app/homelab/` (fork backend code
 and its database migrations; the image only ships `backend/`), in
 `frontend/src/features/activityTags/`, `frontend/src/features/trainingLog/`,
-`frontend/src/features/lapIntensity/` and `frontend/src/features/trainingLoad/` and their
-`activityTags.json` / `trainingLog.json` / `lapIntensity.json` / `trainingLoad.json` locale files,
+`frontend/src/features/lapIntensity/`, `frontend/src/features/lapPauses/` and
+`frontend/src/features/trainingLoad/` and their `activityTags.json` / `trainingLog.json` /
+`lapIntensity.json` / `lapPauses.json` / `trainingLoad.json` locale files,
 in `frontend/src/features/gearMileage/`, `frontend/src/features/healthCharts/` and
 `frontend/src/features/activityGap/`, in `frontend/vite.config.homelab.ts`, in `backend/app/.gitignore`, in
 `.github/workflows/homelab-image.yml` and in `CLAUDE.md`. Keep it that way where possible:
@@ -226,6 +227,16 @@ work and non-work intensities, the work covers distance, and the sport is not sw
 sessions keep upstream's sets table. Grouping follows the owner's intensity overrides. Code:
 `frontend/src/features/lapIntensity/utils/intervals.ts` and `components/WorkoutIntervalsTable.vue`;
 the tab wiring in `ActivityDetailView.vue` is marked `homelab fork`.
+
+**Paused laps.** A lap the watch was paused during (elapsed time at least 1 s over lap time) has
+a ⚠️ left of its avg pace on the Laps and Workout tabs, with the pause's length on hover; on the
+Workout tab its interval has one too, and the total row never does. Upstream's Time column showed
+elapsed time while a device's lap pace is over lap (timer) time, so the two disagreed on a paused
+lap. The fork shows lap time, with Elapsed beside it as the last two columns, and totals, paces
+and averages over lap time: the Active total line, the Workout tab's rows and its cumulative time.
+The data cannot tell a manual pause from auto-pause, Zwift's timer stops count, and laps from
+Strava's API carry moving time as lap time, so a stop would be flagged there without a pause. Code:
+`frontend/src/features/lapPauses/`; computed from the lap, nothing stored.
 
 The tag keys match Strava's run `workout_type` (1 race, 2 long run, 3 workout). A later
 Strava-sourced comparison should store Strava's value in its own table (for example

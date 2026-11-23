@@ -22,12 +22,14 @@ import {
 import { formatLapTempo } from '@/features/activities/utils/metrics'
 import { useActivityLapIntensity } from '@/features/lapIntensity/composables/useLapIntensity'
 import { groupWorkIntervals, totalLaps } from '@/features/lapIntensity/utils/intervals'
+import LapPauseFlag from '@/features/lapPauses/components/LapPauseFlag.vue'
 
 /**
  * Homelab fork: the activity's work intervals, laid out like Garmin's
  * Intervals tab filtered to the work steps. Each run of consecutive work laps
  * gets a summary row, followed by its laps when there is more than one, and a
- * total over every interval closes the table.
+ * total over every interval closes the table. An interval or lap the watch was
+ * paused during is flagged beside its pace.
  */
 const props = defineProps<{
   laps: ActivityLap[]
@@ -53,6 +55,8 @@ const showGap = computed(
     grouped.value.total.gapSpeed !== null,
 )
 const showElevation = computed(() => grouped.value.total.ascent !== null)
+// Leaves room for the flag left of the pace when an interval has one.
+const hasPause = computed(() => grouped.value.total.pause !== null)
 
 interface Row {
   key: string
@@ -60,6 +64,9 @@ interface Row {
   interval: string
   lap: string
   time: string
+  elapsed: string
+  /** Seconds the watch was paused, or `null`. */
+  pause: number | null
   cumulativeTime: string
   distance: string
   tempo: string
@@ -83,7 +90,9 @@ function formatTenths(seconds: number): string {
 function metricCells(totals: LapTotals) {
   const type = activityType.value
   return {
-    time: formatTenths(totals.elapsedTime),
+    time: formatTenths(totals.time),
+    elapsed: formatTenths(totals.elapsedTime),
+    pause: totals.pause,
     distance: combineMetric(formatDistance(totals.distance, type, props.units)),
     tempo: formatLapTempo(totals.avgPace, totals.avgSpeed, type, props.units),
     gap: formatLapTempo(totals.gapPace, totals.gapSpeed, type, props.units),
@@ -134,6 +143,7 @@ const rows = computed<Row[]>(() => {
       lap: '',
       cumulativeTime: '',
       ...metricCells(grouped.value.total),
+      pause: null,
     })
   }
   return result
@@ -147,10 +157,11 @@ const rows = computed<Row[]>(() => {
         <tr class="text-caption border-b border-border text-left">
           <th class="py-2 pe-3 font-medium">{{ t('lapIntensity.intervals.interval') }}</th>
           <th class="py-2 pe-3 font-medium">{{ t('activities.laps.lap') }}</th>
-          <th class="py-2 pe-3 font-medium">{{ t('activities.laps.time') }}</th>
           <th class="py-2 pe-3 font-medium">{{ t('lapIntensity.intervals.cumulativeTime') }}</th>
           <th class="py-2 pe-3 font-medium">{{ t('activities.laps.distance') }}</th>
-          <th class="py-2 pe-3 font-medium">{{ t(tempoLabelKey) }}</th>
+          <th class="w-px py-2 pe-3 font-medium" :class="hasPause ? 'ps-6' : ''">
+            {{ t(tempoLabelKey) }}
+          </th>
           <th v-if="showGap" class="py-2 pe-3 font-medium" :title="t('activities.laps.gapHint')">
             {{ t('activities.laps.gap') }}
           </th>
@@ -159,7 +170,9 @@ const rows = computed<Row[]>(() => {
           <th v-if="showElevation" class="py-2 pe-3 font-medium">
             {{ t('activities.laps.elevation') }}
           </th>
-          <th class="py-2 font-medium">{{ t('activities.streams.cadence') }}</th>
+          <th class="py-2 pe-3 font-medium">{{ t('activities.streams.cadence') }}</th>
+          <th class="py-2 pe-3 font-medium">{{ t('activities.laps.time') }}</th>
+          <th class="py-2 font-medium">{{ t('lapPauses.elapsed') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -175,15 +188,19 @@ const rows = computed<Row[]>(() => {
         >
           <td class="py-2 pe-3">{{ row.interval }}</td>
           <td class="py-2 pe-3">{{ row.lap }}</td>
-          <td class="py-2 pe-3">{{ row.time }}</td>
           <td class="py-2 pe-3">{{ row.cumulativeTime }}</td>
           <td class="py-2 pe-3">{{ row.distance }}</td>
-          <td class="py-2 pe-3">{{ row.tempo }}</td>
+          <td class="relative py-2 pe-3 whitespace-nowrap" :class="hasPause ? 'ps-6' : ''">
+            <LapPauseFlag v-if="row.pause !== null" :seconds="row.pause" class="absolute start-0" />
+            {{ row.tempo }}
+          </td>
           <td v-if="showGap" class="py-2 pe-3">{{ row.gap }}</td>
           <td class="py-2 pe-3">{{ row.avgHr }}</td>
           <td class="py-2 pe-3">{{ row.maxHr }}</td>
           <td v-if="showElevation" class="py-2 pe-3">{{ row.elevation }}</td>
-          <td class="py-2">{{ row.cadence }}</td>
+          <td class="py-2 pe-3">{{ row.cadence }}</td>
+          <td class="py-2 pe-3">{{ row.time }}</td>
+          <td class="py-2 text-muted-foreground">{{ row.elapsed }}</td>
         </tr>
       </tbody>
     </table>

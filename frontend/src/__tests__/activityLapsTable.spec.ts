@@ -100,13 +100,15 @@ describe('ActivityLapsTable columns', () => {
       'Lap',
       'Intensity',
       'Distance',
-      'Time',
       'Avg pace',
       'GAP',
       'Avg heart rate',
       'Max heart rate',
       'Elevation',
       'Cadence',
+      // Homelab fork: lap time, with elapsed time beside it, comes last.
+      'Time',
+      'Elapsed',
     ])
   })
 
@@ -204,5 +206,43 @@ describe('ActivityLapsTable lap intensity (homelab fork)', () => {
       '/homelab/lap_intensity/2',
       { method: 'PUT', body: JSON.stringify({ intensity: null }) },
     ])
+  })
+})
+
+describe('ActivityLapsTable pauses (homelab fork)', () => {
+  function column(wrapper: ReturnType<typeof mountTable>, header: string) {
+    const index = headers(wrapper).indexOf(header)
+    return wrapper.findAll('tbody tr').map((tr) => tr.findAll('td')[index]!)
+  }
+
+  it('flags a lap the watch was paused during, beside its pace', () => {
+    const wrapper = mountTable([
+      makeLap({ id: 1, totalTimerTime: 360, totalElapsedTime: 360 }),
+      makeLap({ id: 2, totalTimerTime: 360, totalElapsedTime: 376.9 }),
+    ])
+    const [steady, paused] = column(wrapper, 'Avg pace')
+    expect(steady!.find('[data-testid="lap-pause"]').exists()).toBe(false)
+    const flag = paused!.get('[data-testid="lap-pause"]')
+    expect(flag.attributes('title')).toBe('Paused 0:16')
+    expect(flag.attributes('aria-label')).toBe('Paused 0:16')
+    expect(wrapper.findAll('[data-testid="lap-pause"]')).toHaveLength(1)
+  })
+
+  it('shows lap time and elapsed time', () => {
+    const wrapper = mountTable([
+      makeLap({ id: 1, totalTimerTime: 360, totalElapsedTime: 376.9 }),
+      makeLap({ id: 2, totalTimerTime: null, totalElapsedTime: 90 }),
+    ])
+    expect(column(wrapper, 'Time').map((td) => td.text())).toEqual(['06:00', '01:30'])
+    expect(column(wrapper, 'Elapsed').map((td) => td.text())).toEqual(['06:16', '01:30'])
+  })
+
+  it('totals the active laps over lap time', () => {
+    const wrapper = mountTable([
+      makeLap({ id: 1, intensity: 'active', totalTimerTime: 300, totalElapsedTime: 345 }),
+      makeLap({ id: 2, intensity: 'rest', totalDistance: 50 }),
+    ])
+    expect(wrapper.get('p').text()).toContain('05:00')
+    expect(wrapper.get('p').text()).toContain('5:00 min/km')
   })
 })

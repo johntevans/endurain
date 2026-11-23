@@ -8,6 +8,7 @@
 import type { ActivityLap } from '@/features/activities/types'
 
 import { activityTypeIsSwimming } from '@/features/activities/utils/activityType'
+import { lapPause, lapTime } from '@/features/lapPauses/utils/lapPauses'
 
 /**
  * The intensities that count as work. A lap without one reads as `active`,
@@ -20,12 +21,16 @@ export function isWorkLap(lap: ActivityLap): boolean {
   return WORK_INTENSITIES.has(lap.intensity ?? 'active')
 }
 
-/** Totals over a run of laps. Every average is weighted by elapsed time. */
+/** Totals over a run of laps. Every average is weighted by lap time. */
 export interface LapTotals {
   /** Metres. */
   distance: number
+  /** Lap (timer) seconds, which leave out the watch's pauses. */
+  time: number
   /** Elapsed seconds. */
   elapsedTime: number
+  /** Seconds the watch was paused, or `null` when no lap was paused. */
+  pause: number | null
   /** Metres per second (distance / time), or `null` without time. */
   avgSpeed: number | null
   /** Seconds per metre, or `null` without distance. */
@@ -47,7 +52,7 @@ export interface IntervalLap {
   lap: ActivityLap
   /** 1-based position in the activity's laps, as the laps table numbers it. */
   lapNumber: number
-  /** Elapsed seconds from the start of the first lap to the end of this one. */
+  /** Lap seconds from the start of the first lap to the end of this one. */
   cumulativeTime: number
 }
 
@@ -77,7 +82,7 @@ function weightedMean(laps: ActivityLap[], value: (lap: ActivityLap) => number |
   let time = 0
   for (const lap of laps) {
     const v = value(lap)
-    const t = lap.totalElapsedTime ?? 0
+    const t = lapTime(lap) ?? 0
     if (v !== null && t > 0) {
       weighted += v * t
       time += t
@@ -89,25 +94,29 @@ function weightedMean(laps: ActivityLap[], value: (lap: ActivityLap) => number |
 /**
  * Sums and averages a run of laps the way Garmin's interval rows do: time and
  * distance add up, pace is total time over total distance, and heart rate,
- * cadence and GAP are averaged by time. A single lap keeps its recorded pace,
- * so it reads the same as on the laps table.
+ * cadence and GAP are averaged by time. Time is lap time, so a pause does not
+ * slow the pace. A single lap keeps its recorded pace, so it reads the same as
+ * on the laps table.
  *
  * @param laps - The laps to combine.
  * @returns Their totals.
  */
 export function totalLaps(laps: ActivityLap[]): LapTotals {
   const distance = laps.reduce((sum, lap) => sum + (lap.totalDistance ?? 0), 0)
+  const time = laps.reduce((sum, lap) => sum + (lapTime(lap) ?? 0), 0)
   const elapsedTime = laps.reduce((sum, lap) => sum + (lap.totalElapsedTime ?? 0), 0)
+  const pauses = laps.map(lapPause).filter((v): v is number => v !== null)
   const only = laps.length === 1 ? laps[0]! : null
-  const avgSpeed = only?.enhancedAvgSpeed ?? (elapsedTime > 0 ? distance / elapsedTime : null)
-  const avgPace =
-    only?.enhancedAvgPace ?? (distance > 0 && elapsedTime > 0 ? elapsedTime / distance : null)
+  const avgSpeed = only?.enhancedAvgSpeed ?? (time > 0 ? distance / time : null)
+  const avgPace = only?.enhancedAvgPace ?? (distance > 0 && time > 0 ? time / distance : null)
   const gapSpeed = weightedMean(laps, (lap) => lap.gradeAdjustedAvgSpeed)
   const ascents = laps.map((lap) => lap.totalAscent).filter((v): v is number => v !== null)
   const maxHeartRates = laps.map((lap) => lap.maxHeartRate).filter((v): v is number => v !== null)
   return {
     distance,
+    time,
     elapsedTime,
+    pause: pauses.length > 0 ? pauses.reduce((sum, v) => sum + v, 0) : null,
     avgSpeed,
     avgPace,
     gapSpeed,
@@ -128,9 +137,9 @@ export function totalLaps(laps: ActivityLap[]): LapTotals {
 export function groupWorkIntervals(laps: ActivityLap[]): WorkIntervals {
   const groups: IntervalLap[][] = []
   let current: IntervalLap[] | null = null
-  let elapsed = 0
+  let cumulative = 0
   laps.forEach((lap, index) => {
-    elapsed += lap.totalElapsedTime ?? 0
+    cumulative += lapTime(lap) ?? 0
     if (!isWorkLap(lap)) {
       current = null
       return
@@ -139,7 +148,7 @@ export function groupWorkIntervals(laps: ActivityLap[]): WorkIntervals {
       current = []
       groups.push(current)
     }
-    current.push({ lap, lapNumber: index + 1, cumulativeTime: elapsed })
+    current.push({ lap, lapNumber: index + 1, cumulativeTime: cumulative })
   })
 
   const intervals = groups.map((group, index) => ({

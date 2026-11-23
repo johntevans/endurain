@@ -23,6 +23,8 @@ import { normalizeLaps, summarizeActiveLaps } from '@/features/activities/utils/
 import { formatLapTempo } from '@/features/activities/utils/metrics'
 import LapIntensityCell from '@/features/lapIntensity/components/LapIntensityCell.vue' // homelab fork
 import { useActivityLapIntensity } from '@/features/lapIntensity/composables/useLapIntensity' // homelab fork
+import LapPauseFlag from '@/features/lapPauses/components/LapPauseFlag.vue' // homelab fork
+import { lapTime, wholeSecondLapPause } from '@/features/lapPauses/utils/lapPauses' // homelab fork
 
 const props = defineProps<{
   laps: ActivityLap[]
@@ -71,13 +73,22 @@ const showGap = computed(
     normalized.value.some((entry) => !entry.isRest && entry.lap.gradeAdjustedAvgPace !== null),
 )
 
+// homelab fork: leaves room for the flag left of the pace when a lap has one.
+const hasPause = computed(() =>
+  normalized.value.some(({ lap }) => wholeSecondLapPause(lap) !== null),
+)
+
 // Active-only totals, shown only when the activity distinguishes rest laps
 // (otherwise the header already covers the same numbers).
 const activeSummary = computed(() => {
   if (!hasRest.value) {
     return null
   }
-  const summary = summarizeActiveLaps(laps.value, props.activity.activityType) // homelab fork
+  // homelab fork: totalled over lap time, which leaves the watch's pauses out.
+  const summary = summarizeActiveLaps(
+    laps.value.map((lap) => ({ ...lap, totalElapsedTime: lapTime(lap) })),
+    props.activity.activityType,
+  )
   if (summary === null) {
     return null
   }
@@ -101,6 +112,9 @@ interface LapRow {
   intensity: string | null
   distance: string
   time: string
+  elapsed: string // homelab fork
+  /** Homelab fork: seconds the watch was paused, or `null`. */
+  pause: number | null
   tempo: string
   /** Relative-pace score (0–100), or `null` when the lap has no pace. */
   tempoScore: number | null
@@ -140,7 +154,10 @@ const rows = computed<LapRow[]>(() =>
       distance: combineMetric(
         formatDistance(lap.totalDistance, props.activity.activityType, props.units),
       ),
-      time: formatHmsDuration(lap.totalElapsedTime),
+      // homelab fork: lap time, which the pace is over, with elapsed beside it.
+      time: formatHmsDuration(lapTime(lap)),
+      elapsed: formatHmsDuration(lap.totalElapsedTime),
+      pause: wholeSecondLapPause(lap),
       // Rest laps record idle drift, so their pace is meaningless — blank it.
       tempo: entry.isRest
         ? '--'
@@ -189,8 +206,10 @@ const rows = computed<LapRow[]>(() =>
               {{ t('activities.laps.intensity') }}
             </th>
             <th class="py-2 pe-3 font-medium">{{ t('activities.laps.distance') }}</th>
-            <th class="py-2 pe-3 font-medium">{{ t('activities.laps.time') }}</th>
-            <th class="py-2 pe-3 font-medium">{{ t(tempoLabelKey) }}</th>
+            <!-- homelab fork: fits its content, with room for the pause flag -->
+            <th class="w-px py-2 pe-3 font-medium" :class="hasPause ? 'ps-6' : ''">
+              {{ t(tempoLabelKey) }}
+            </th>
             <th v-if="showGap" class="py-2 pe-3 font-medium" :title="t('activities.laps.gapHint')">
               {{ t('activities.laps.gap') }}
             </th>
@@ -199,7 +218,10 @@ const rows = computed<LapRow[]>(() =>
             <th v-if="showElevation" class="py-2 pe-3 font-medium">
               {{ t('activities.laps.elevation') }}
             </th>
-            <th class="py-2 font-medium">{{ t(cadenceLabelKey) }}</th>
+            <!-- homelab fork: time last, with elapsed time beside it -->
+            <th class="py-2 pe-3 font-medium">{{ t(cadenceLabelKey) }}</th>
+            <th class="py-2 pe-3 font-medium">{{ t('activities.laps.time') }}</th>
+            <th class="py-2 font-medium">{{ t('lapPauses.elapsed') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -222,8 +244,16 @@ const rows = computed<LapRow[]>(() =>
               {{ row.intensity ?? '--' }}
             </td>
             <td class="py-2 pe-3 text-foreground">{{ row.distance }}</td>
-            <td class="py-2 pe-3 text-foreground">{{ row.time }}</td>
-            <td class="py-2 pe-3 text-foreground">
+            <td
+              class="relative py-2 pe-3 whitespace-nowrap text-foreground"
+              :class="hasPause ? 'ps-6' : ''"
+            >
+              <!-- homelab fork: pause flag, left of the pace -->
+              <LapPauseFlag
+                v-if="row.pause !== null"
+                :seconds="row.pause"
+                class="absolute start-0"
+              />
               <span>{{ row.tempo }}</span>
               <span
                 v-if="row.tempoScore !== null"
@@ -245,7 +275,9 @@ const rows = computed<LapRow[]>(() =>
             <td v-if="showElevation" class="py-2 pe-3 text-muted-foreground">
               {{ row.elevation }}
             </td>
-            <td class="py-2 text-muted-foreground">{{ row.cadence }}</td>
+            <td class="py-2 pe-3 text-muted-foreground">{{ row.cadence }}</td>
+            <td class="py-2 pe-3 text-foreground">{{ row.time }}</td>
+            <td class="py-2 text-muted-foreground">{{ row.elapsed }}</td>
           </tr>
         </tbody>
       </table>
