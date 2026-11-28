@@ -4,8 +4,14 @@ In the backend container, from ``/app/backend``::
 
     python -m homelab.training_load.cli settings --user-id 1 \\
         --resting-hr 43 --threshold-hr 159 --max-hr 175 --threshold-pace 7:00/mi
+    python -m homelab.training_load.cli paces --user-id 1 --csv - < threshold_paces.csv
     python -m homelab.training_load.cli backfill            # dry run: counts and a sample
-    python -m homelab.training_load.cli backfill --apply [--user-id N] [--activity-id N] [--since 2026-01-01]
+    python -m homelab.training_load.cli backfill --apply [--user-id N] [--activity-id N] [--since 2021-08-01]
+
+``paces`` replaces the user's dated threshold paces with a CSV's rows: the
+columns ``effective_from`` (YYYY-MM-DD) and ``threshold_pace_s_per_km``, plus
+optional ``source`` and ``source_activity_id``; other columns are ignored, and
+each row lasts until the next one starts.
 
 The backfill reads the streams already in the database (FIT, GPX, TCX and
 Strava imports alike) and only writes ``homelab.activity_loads``; undo is
@@ -15,19 +21,21 @@ few at a time).
 """
 
 import argparse
+import csv
 import pathlib
 import re
 import sys
 from collections import Counter
+from collections.abc import Iterable
 from datetime import UTC, date, datetime, time
 from importlib import import_module
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 import modules.activities.activity.models as activities_models
 from homelab.training_load import crud as load_crud
-from homelab.training_load.models import ActivityLoad, TrainingLoadSettings
+from homelab.training_load.models import ActivityLoad, ThresholdPace, TrainingLoadSettings
 
 Activity = activities_models.Activity
 
@@ -73,6 +81,59 @@ def set_settings(
     row.updated_at = datetime.now(UTC)
     db.commit()
     return row
+
+
+def read_paces(lines: Iterable[str]) -> list[ThresholdPace]:
+    """
+    Parse a threshold-pace CSV into (unowned) rows, oldest first.
+
+    Raises:
+        ValueError: For a missing column, a bad date or pace, or a repeated date.
+    """
+    reader = csv.DictReader(lines)
+    missing = {"effective_from", "threshold_pace_s_per_km"} - set(reader.fieldnames or [])
+    if missing:
+        raise ValueError(f"missing column(s): {', '.join(sorted(missing))}")
+    rows: dict[date, ThresholdPace] = {}
+    for line, record in enumerate(reader, start=2):
+        try:
+            start = date.fromisoformat(record["effective_from"].strip())
+            pace = float(record["threshold_pace_s_per_km"])
+            source_id = (record.get("source_activity_id") or "").strip()
+            source_activity_id = int(source_id) if source_id else None
+        except (ValueError, AttributeError) as err:
+            raise ValueError(f"line {line}: {err}") from err
+        if not 0 < pace < 1200:
+            raise ValueError(f"line {line}: threshold pace {pace} s/km is out of range")
+        if start in rows:
+            raise ValueError(f"line {line}: {start} is repeated")
+        rows[start] = ThresholdPace(
+            effective_from=start,
+            threshold_pace=pace,
+            source=(record.get("source") or "").strip() or None,
+            source_activity_id=source_activity_id,
+        )
+    if not rows:
+        raise ValueError("no rows")
+    return [rows[start] for start in sorted(rows)]
+
+
+def set_paces(db: Session, user_id: int, rows: list[ThresholdPace]) -> int:
+    """
+    Replace a user's dated threshold paces (committed); every existing load becomes stale.
+
+    Returns:
+        How many rows were stored.
+    """
+    db.execute(delete(ThresholdPace).where(ThresholdPace.user_id == user_id))
+    for row in rows:
+        row.user_id = user_id
+        db.add(row)
+    settings = db.get(TrainingLoadSettings, user_id)
+    if settings is not None:
+        settings.updated_at = datetime.now(UTC)
+    db.commit()
+    return len(rows)
 
 
 def backfill(
@@ -155,6 +216,27 @@ def _print_sample(computed: list[tuple[Activity, ActivityLoad]], count: int) -> 
         )
 
 
+def _import_paces(db: Session, user_id: int, path: str) -> int:
+    try:
+        if path == "-":
+            rows = read_paces(sys.stdin)
+        else:
+            with open(path, newline="", encoding="utf-8-sig") as handle:
+                rows = read_paces(handle)
+    except (OSError, ValueError) as err:
+        print(f"paces: {err}", file=sys.stderr)  # noqa: T201 - CLI output
+        return 2
+    for row in rows:
+        per_mile = round(row.threshold_pace * _METRES_PER_MILE / 1000)
+        print(  # noqa: T201 - CLI output
+            f"  from {row.effective_from}  {row.threshold_pace:6.1f} s/km"
+            f" ({per_mile // 60}:{per_mile % 60:02d}/mi)  {row.source or ''}"
+        )
+    count = set_paces(db, user_id, rows)
+    print(f"user {user_id}: {count} threshold paces stored. Run `backfill --apply` to recompute.")  # noqa: T201
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -165,6 +247,10 @@ def main(argv: list[str] | None = None) -> int:
     settings.add_argument("--threshold-hr", type=int, required=True)
     settings.add_argument("--max-hr", type=int, required=True)
     settings.add_argument("--threshold-pace", type=parse_pace, required=True, help="e.g. 7:00/mi or 4:21/km")
+
+    paces = sub.add_parser("paces", help="replace a user's dated threshold paces from a CSV")
+    paces.add_argument("--user-id", type=int, required=True)
+    paces.add_argument("--csv", required=True, help="path to the CSV, or - for stdin")
 
     fill = sub.add_parser("backfill", help="compute activity loads (dry run unless --apply)")
     fill.add_argument("--apply", action="store_true", help="write the loads (default: dry run)")
@@ -199,6 +285,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"threshold pace {row.threshold_pace:.1f} s/km. Run `backfill --apply` to recompute."
             )
             return 0
+        if args.command == "paces":
+            return _import_paces(db, args.user_id, args.csv)
         outcomes, computed = backfill(db, args.apply, since, args.user_id, args.activity_id)
         _print_sample(computed, args.sample)
     mode = "applied" if args.apply else "dry run"

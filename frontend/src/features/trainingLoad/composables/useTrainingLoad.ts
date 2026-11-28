@@ -2,6 +2,7 @@ import { computed, type MaybeRefOrGetter, toValue } from 'vue'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 
 import type { Activity } from '@/features/activities/types'
+import type { FitnessRangeDates } from '@/features/trainingLoad/types'
 
 import { queryKeys } from '@/services/queryKeys'
 import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
@@ -40,17 +41,17 @@ export function useActivityLoad(activity: MaybeRefOrGetter<Activity>) {
  * Query key for a fitness series. Under the `activities` prefix so every
  * activity edit, upload or delete refreshes it.
  */
-export function fitnessQueryKey(range: { startDate: string; endDate: string }) {
+export function fitnessQueryKey(range: FitnessRangeDates) {
   return [...queryKeys.activities.all(), 'homelab-fitness', range] as const
 }
 
 /**
  * The signed-in user's fitness, fatigue and form over a range of local dates.
  *
- * @param range - Reactive inclusive `YYYY-MM-DD` bounds.
+ * @param range - Reactive inclusive `YYYY-MM-DD` bounds; no start is the whole history.
  * @returns The TanStack query result.
  */
-export function useFitnessQuery(range: MaybeRefOrGetter<{ startDate: string; endDate: string }>) {
+export function useFitnessQuery(range: MaybeRefOrGetter<FitnessRangeDates>) {
   return useQuery({
     queryKey: computed(() => fitnessQueryKey(toValue(range))),
     queryFn: ({ signal }) => fetchFitness(toValue(range), signal),

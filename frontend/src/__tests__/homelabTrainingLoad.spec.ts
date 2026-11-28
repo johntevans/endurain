@@ -122,6 +122,8 @@ describe('fitness helpers (homelab fork)', () => {
       endDate: '2026-10-22',
     })
     expect(fitnessRangeDates('1y', '2026-10-22').startDate).toBe('2025-10-23')
+    expect(fitnessRangeDates('all', '2026-10-22')).toEqual({ endDate: '2026-10-22' })
+    expect(parseFitnessRange('all')).toBe('all')
     expect(parseFitnessRange('6m')).toBe('6m')
     expect(parseFitnessRange('9y')).toBe('3m')
     expect(parseFitnessRange(undefined)).toBe('3m')
@@ -176,14 +178,14 @@ describe('fitness helpers (homelab fork)', () => {
 })
 
 describe('FitnessView (homelab fork)', () => {
-  async function mountView(dto: unknown) {
+  async function mountView(dto: unknown, path = '/fitness') {
     viewer.value = { id: OWNER_ID }
     vi.mocked(apiFetch).mockResolvedValue(dto)
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [{ path: '/fitness', name: 'fitness', component: FitnessView }],
     })
-    await router.push('/fitness')
+    await router.push(path)
     const wrapper = mount(FitnessView, {
       global: {
         plugins: [
@@ -237,6 +239,22 @@ describe('FitnessView (homelab fork)', () => {
     expect(form.text()).toContain('Transition')
     // #d9930f, the light theme's Transition colour.
     expect(form.findAll('p')[1]?.attributes('style')).toContain('rgb(217, 147, 15)')
+  })
+
+  it('shows the whole history by week, with years', async () => {
+    const days = Array.from({ length: 500 }, (_, index) => {
+      const date = new Date(Date.UTC(2021, 7, 1 + index)).toISOString().slice(0, 10)
+      return { date, load: 50, fitness: 40, fatigue: 45, form: -5, ramp: 0.5 }
+    })
+    const wrapper = await mountView(
+      { loads_start: '2021-08-01', has_settings: true, days },
+      '/fitness?range=all',
+    )
+    const call = vi.mocked(apiFetch).mock.calls[0]?.[0] as string
+    expect(call).toMatch(/^\/homelab\/training_load\/fitness\?end_date=\d{4}-\d{2}-\d{2}$/)
+    expect(wrapper.text()).toContain('Weekly load')
+    expect(wrapper.text()).not.toContain('Daily load')
+    expect(wrapper.get('[data-testid="fitness-warmup"]').text()).toContain('Aug 1, 2021')
   })
 
   it('explains what to do without thresholds', async () => {

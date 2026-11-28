@@ -1,14 +1,15 @@
-"""ORM models for ``homelab.training_load_settings`` and ``homelab.activity_loads``.
+"""ORM models for the training-load tables in the ``homelab`` schema.
 
-Both tables are created by ``homelab/alembic/versions/hl0004_training_load.py``,
-which also adds the foreign keys to ``users.id`` and ``activities.id``
-(ON DELETE CASCADE), not declared here for the reason given in
-``homelab.database``.
+``training_load_settings`` and ``activity_loads`` are created by
+``homelab/alembic/versions/hl0004_training_load.py``, ``threshold_paces`` by
+``hl0010_threshold_paces.py``. The migrations also add the foreign keys to
+``users.id`` and ``activities.id`` (ON DELETE CASCADE), not declared here for
+the reason given in ``homelab.database``.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, DateTime, Float, Integer, String, func
+from sqlalchemy import CheckConstraint, Date, DateTime, Float, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from homelab.database import HomelabBase
@@ -17,16 +18,19 @@ from homelab.database import HomelabBase
 class TrainingLoadSettings(HomelabBase):
     """One athlete's thresholds, as set in Intervals.icu.
 
-    A single row per user, applied to every activity: Intervals does not
-    rescore old activities when a threshold changes either. Changing a row
-    (``python -m homelab.training_load.cli settings``) recomputes the loads.
+    A single row per user, applied to every activity, except that runs take
+    their threshold pace from ``ThresholdPace`` when the user has any: a pace
+    that changes over time, as Intervals' does when the athlete updates it.
+    Changing a row (``python -m homelab.training_load.cli settings``)
+    recomputes the loads.
 
     Attributes:
         user_id: Upstream ``users.id``.
         resting_hr: Resting heart rate, bpm.
         threshold_hr: Lactate threshold heart rate, bpm.
         max_hr: Maximum heart rate, bpm.
-        threshold_pace: Threshold pace, seconds per kilometre.
+        threshold_pace: Threshold pace, seconds per kilometre; only used
+            without ``ThresholdPace`` rows.
         updated_at: When the settings last changed; loads computed before
             this are stale.
     """
@@ -78,3 +82,29 @@ class ActivityLoad(HomelabBase):
     hr_load: Mapped[float | None] = mapped_column(Float, nullable=True)
     activity_type: Mapped[int] = mapped_column(Integer, nullable=False)
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ThresholdPace(HomelabBase):
+    """One athlete's threshold pace from a date on, until their next row.
+
+    Runs score against the row in effect on their local date; one before the
+    first row takes the first row's pace. Imported from a CSV (``cli paces``),
+    which replaces all of a user's rows and makes their loads stale.
+
+    Attributes:
+        user_id: Upstream ``users.id``.
+        effective_from: First local date the pace applies to.
+        threshold_pace: Threshold pace, seconds per kilometre.
+        source: What it came from (a race or time trial), for reference.
+        source_activity_id: That activity's upstream ``activities.id``, for
+            reference only (no foreign key, so deleting it changes nothing).
+    """
+
+    __tablename__ = "threshold_paces"
+    __table_args__ = (CheckConstraint("threshold_pace > 0", name="threshold_paces_pace_check"),)
+
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    effective_from: Mapped[date] = mapped_column(Date, primary_key=True)
+    threshold_pace: Mapped[float] = mapped_column(Float, nullable=False)
+    source: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    source_activity_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

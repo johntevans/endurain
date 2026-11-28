@@ -16876,10 +16876,10 @@ export interface operations {
     read_fitness_api_v1_homelab_training_load_fitness_get: {
         parameters: {
             query: {
-                /** @description Inclusive first local date */
-                start_date: string;
                 /** @description Inclusive last local date */
                 end_date: string;
+                /** @description Inclusive first local date; omitted, from the loads start */
+                start_date?: string | null;
             };
             header?: never;
             path?: never;
@@ -16919,10 +16919,10 @@ export interface operations {
     read_training_log_api_v1_homelab_training_log_get: {
         parameters: {
             query: {
-                /** @description Inclusive first local date */
-                start_date: string;
                 /** @description Inclusive last local date */
                 end_date: string;
+                /** @description Inclusive first local date; omitted, from the loads start */
+                start_date?: string | null;
             };
             header?: never;
             path?: never;

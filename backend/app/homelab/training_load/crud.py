@@ -7,8 +7,9 @@ type changed since), so no upstream import path needs a hook. Only activities
 from ``LOAD_START`` on get a load; ``cli backfill`` fills them in bulk.
 """
 
+from bisect import bisect_right
 from collections.abc import Iterable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -22,16 +23,17 @@ import modules.activities.activity_streams.models as streams_models
 import modules.users.users.models as users_models
 from homelab.training_load import calculate
 from homelab.training_load import schema as load_schema
-from homelab.training_load.models import ActivityLoad, TrainingLoadSettings
+from homelab.training_load.models import ActivityLoad, ThresholdPace, TrainingLoadSettings
 
 logger = core_logger.get_logger(__name__)
 
 Activity = activities_models.Activity
 Streams = streams_models.ActivityStreams
 
-# Activities that start before this get no load (yet): the backfill covered
-# 2026 only. Moving it earlier and running ``cli backfill --since`` extends it.
-LOAD_START = datetime(2026, 1, 1, tzinfo=UTC)
+# Activities that start before this get no load: the month the owner's
+# history starts (first activity 2021-08-22). Moving it earlier and running
+# ``cli backfill --since`` extends it.
+LOAD_START = datetime(2021, 8, 1, tzinfo=UTC)
 
 # At most this many loads are computed while serving one request; the rest
 # follow on the next. Only a settings change without a recompute gets here.
@@ -62,15 +64,52 @@ def get_settings(user_id: int, db: Session) -> TrainingLoadSettings | None:
     return db.get(TrainingLoadSettings, user_id)
 
 
-def thresholds(settings: TrainingLoadSettings, gender: str | None) -> calculate.Thresholds:
-    """Turn a settings row (and the user's gender, for TRIMP) into calculator input."""
+def thresholds(
+    settings: TrainingLoadSettings, gender: str | None, threshold_pace: float | None = None
+) -> calculate.Thresholds:
+    """
+    Turn a settings row (and the user's gender, for TRIMP) into calculator input.
+
+    Args:
+        settings: The user's thresholds.
+        gender: The user's gender.
+        threshold_pace: A dated pace (s/km) overriding the settings' own.
+    """
     return calculate.Thresholds(
         resting_hr=settings.resting_hr,
         threshold_hr=settings.threshold_hr,
         max_hr=settings.max_hr,
-        threshold_speed=1000.0 / settings.threshold_pace,
+        threshold_speed=1000.0 / (threshold_pace or settings.threshold_pace),
         gender="female" if gender == "female" else "male",
     )
+
+
+def threshold_paces(user_id: int, db: Session) -> list[tuple[date, float]]:
+    """The user's dated threshold paces as ``(effective_from, s/km)``, oldest first."""
+    return [
+        (row.effective_from, row.threshold_pace)
+        for row in db.scalars(
+            select(ThresholdPace).where(ThresholdPace.user_id == user_id).order_by(ThresholdPace.effective_from)
+        ).all()
+    ]
+
+
+def pace_on(paces: Sequence[tuple[date, float]], day: date) -> float | None:
+    """
+    The threshold pace in effect on a local date.
+
+    Args:
+        paces: ``(effective_from, s/km)``, oldest first.
+        day: The activity's local date.
+
+    Returns:
+        The latest row's pace from on or before ``day``; the first row's for a
+        day before it; ``None`` without rows.
+    """
+    if not paces:
+        return None
+    index = bisect_right([start for start, _ in paces], day) - 1
+    return paces[max(index, 0)][1]
 
 
 def user_gender(user_id: int, db: Session) -> str | None:
@@ -101,6 +140,9 @@ def compute_loads(
     """
     Compute and stage (not commit) the loads of some activities.
 
+    Each activity uses the threshold pace in effect on its local date (see
+    ``pace_on``), or the settings' pace when the owner has no dated ones.
+
     Args:
         activities: Activities of the settings' owner.
         settings: Their thresholds.
@@ -113,18 +155,22 @@ def compute_loads(
     """
     if not activities:
         return {}
-    athlete = thresholds(settings, gender)
+    # Imported here: the training log imports this module.
+    from homelab.training_log.crud import to_local
+
+    paces = threshold_paces(settings.user_id, db)
     streams = _streams([activity.id for activity in activities], db)
     now = datetime.now(UTC)
     rows: dict[int, ActivityLoad] = {}
     for activity in activities:
         timer = float(activity.total_timer_time or 0) or float(activity.total_elapsed_time or 0)
+        local_day = to_local(activity.start_time, activity.timezone).date()
         result = calculate.activity_load(
             activity.activity_type,
             timer,
             float(max(activity.distance or 0, 0)),
             streams.get(activity.id, {}),
-            athlete,
+            thresholds(settings, gender, pace_on(paces, local_day)),
         )
         row = existing.get(activity.id)
         if row is None:

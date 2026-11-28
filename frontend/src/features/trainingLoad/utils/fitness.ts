@@ -4,18 +4,30 @@
  */
 import type { Schemas } from '@/types'
 
-import type { FitnessDay, FitnessRangeKey, FitnessWeekRow } from '@/features/trainingLoad/types'
+import type {
+  FitnessDay,
+  FitnessRangeDates,
+  FitnessRangeKey,
+  FitnessWeekRow,
+} from '@/features/trainingLoad/types'
 import { addDays, weekOf } from '@/features/trainingLog/utils/trainingLog'
 
-/** Days in each range, ending today. */
-export const FITNESS_RANGE_DAYS: Record<FitnessRangeKey, number> = {
+/** Days in each range, ending today; `null` is the whole history. */
+export const FITNESS_RANGE_DAYS: Record<FitnessRangeKey, number | null> = {
   '6w': 42,
   '3m': 91,
   '6m': 182,
   '1y': 365,
+  all: null,
 }
 
 export const FITNESS_RANGES = Object.keys(FITNESS_RANGE_DAYS) as FitnessRangeKey[]
+
+/**
+ * Past this many days, the load chart sums each week (a day's bar would be
+ * under a pixel wide) and dates carry their year.
+ */
+export const LONG_RANGE_DAYS = 400
 
 export const DEFAULT_FITNESS_RANGE: FitnessRangeKey = '3m'
 
@@ -32,12 +44,12 @@ export function parseFitnessRange(value: unknown): FitnessRangeKey {
     : DEFAULT_FITNESS_RANGE
 }
 
-/** The inclusive local dates a range covers, ending on `today`. */
-export function fitnessRangeDates(
-  range: FitnessRangeKey,
-  today: string,
-): { startDate: string; endDate: string } {
-  return { startDate: addDays(today, -(FITNESS_RANGE_DAYS[range] - 1)), endDate: today }
+/** The inclusive local dates a range covers, ending on `today` (no start: the whole history). */
+export function fitnessRangeDates(range: FitnessRangeKey, today: string): FitnessRangeDates {
+  const days = FITNESS_RANGE_DAYS[range]
+  return days === null
+    ? { endDate: today }
+    : { startDate: addDays(today, -(days - 1)), endDate: today }
 }
 
 /**

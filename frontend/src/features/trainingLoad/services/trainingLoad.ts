@@ -6,6 +6,7 @@ import type {
   Fitness,
   FitnessDayDto,
   FitnessDto,
+  FitnessRangeDates,
 } from '@/features/trainingLoad/types'
 
 /** Maps an activity-load DTO to the view model. */
@@ -58,18 +59,22 @@ export function mapFitness(dto: FitnessDto): Fitness {
 
 /**
  * Fetches the signed-in user's daily fitness, fatigue and form between two
- * local dates (inclusive; at most 400 days).
+ * local dates (inclusive), or up to one from the start of the loads.
  *
- * @param range - Inclusive `YYYY-MM-DD` bounds.
+ * @param range - Inclusive `YYYY-MM-DD` bounds; no start is the whole history.
  * @param signal - Optional abort signal.
  * @returns The series; no days when the user has set no thresholds.
  * @throws {HttpError} When the request fails.
  */
 export async function fetchFitness(
-  range: { startDate: string; endDate: string },
+  range: FitnessRangeDates,
   signal?: AbortSignal,
 ): Promise<Fitness> {
-  const params = new URLSearchParams({ start_date: range.startDate, end_date: range.endDate })
+  const params = new URLSearchParams(
+    range.startDate === undefined
+      ? { end_date: range.endDate }
+      : { start_date: range.startDate, end_date: range.endDate },
+  )
   const dto = await apiFetch<FitnessDto>(`/homelab/training_load/fitness?${params.toString()}`, {
     signal,
   })

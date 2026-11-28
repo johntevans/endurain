@@ -54,7 +54,13 @@ export interface Fitness {
 }
 
 /** The time ranges the fitness page offers. */
-export type FitnessRangeKey = '6w' | '3m' | '6m' | '1y'
+export type FitnessRangeKey = '6w' | '3m' | '6m' | '1y' | 'all'
+
+/** The inclusive local dates a fitness range covers; no start means from the loads start. */
+export interface FitnessRangeDates {
+  startDate?: string
+  endDate: string
+}
 
 /** One week of the fitness table: its load, and the values on its last day shown. */
 export interface FitnessWeekRow {

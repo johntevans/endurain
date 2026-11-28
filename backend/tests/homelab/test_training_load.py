@@ -25,7 +25,7 @@ from homelab.database import HomelabBase
 from homelab.training_load import calculate, cli, fitness, fitness_crud
 from homelab.training_load import crud as load_crud
 from homelab.training_load.calculate import LoadSource, Thresholds
-from homelab.training_load.models import ActivityLoad, TrainingLoadSettings
+from homelab.training_load.models import ActivityLoad, ThresholdPace, TrainingLoadSettings
 from homelab.training_load.schema import ActivityLoadRead, FitnessRead
 from homelab.training_log import crud as training_log_crud
 from tests._helpers.db import create_sqlite_session
@@ -290,10 +290,17 @@ class TestGetActivityLoad:
 
 class TestTrainingLog:
     def test_activities_carry_their_load(self, db):
-        db.add_all([_settings(), _ride(1), _hr_streams(1), _ride(2, load_crud.LOAD_START - timedelta(days=1))])
+        db.add_all(
+            [
+                _settings(),
+                _ride(1, load_crud.LOAD_START),
+                _hr_streams(1),
+                _ride(2, load_crud.LOAD_START - timedelta(days=1)),
+            ]
+        )
         db.commit()
 
-        result = training_log_crud.get_training_log_activities(OWNER, date(2025, 12, 1), date(2026, 10, 18), db)
+        result = training_log_crud.get_training_log_activities(OWNER, date(2021, 7, 1), date(2021, 8, 2), db)
 
         assert {item.id: item.load for item in result} == {2: None, 1: 100}
 
@@ -346,7 +353,7 @@ class TestCli:
         assert not printed or printed[-1].lstrip().startswith("2 ")
 
     def test_backfill_refuses_dates_before_the_start(self):
-        assert cli.main(["backfill", "--since", "2025-12-31"]) == 2
+        assert cli.main(["backfill", "--since", "2021-07-31"]) == 2
 
 
 def _build_app(mock_db, user_id: int = OWNER) -> FastAPI:
@@ -470,8 +477,8 @@ class TestGetFitness:
     def test_starts_at_the_loads_start(self, db):
         db.add(_settings())
         db.commit()
-        result = fitness_crud.get_fitness(OWNER, date(2025, 12, 30), date(2026, 1, 2), db)
-        assert [str(d.date) for d in result.days] == ["2026-01-01", "2026-01-02"]
+        result = fitness_crud.get_fitness(OWNER, date(2021, 7, 30), date(2021, 8, 2), db)
+        assert [str(d.date) for d in result.days] == ["2021-08-01", "2021-08-02"]
 
 
 class TestFitnessRoute:
@@ -486,10 +493,160 @@ class TestFitnessRoute:
         assert resp.json() == {"loads_start": "2026-01-01", "has_settings": True, "days": []}
         mock_get.assert_called_once_with(7, date(2026, 7, 1), date(2026, 10, 22), mock_db)
 
+    @patch("homelab.training_load.fitness_crud.get_fitness")
+    @pytest.mark.parametrize("start", ["", "start_date=2000-01-01&"])
+    def test_without_a_start_or_before_the_loads_it_starts_at_the_loads(self, mock_get, start):
+        mock_db = MagicMock(spec=Session)
+        mock_get.return_value = FitnessRead(loads_start=date(2021, 8, 1), has_settings=True, days=[])
+        resp = TestClient(_build_app(mock_db, user_id=7)).get(
+            f"/homelab/training_load/fitness?{start}end_date=2026-11-28"
+        )
+        assert resp.status_code == 200
+        mock_get.assert_called_once_with(7, load_crud.LOAD_START.date(), date(2026, 11, 28), mock_db)
+
     @pytest.mark.parametrize(
         "query",
-        ["", "?start_date=2026-10-22&end_date=2026-10-01", "?start_date=2025-01-01&end_date=2026-10-22"],
+        [
+            "",
+            "?start_date=2026-10-01",
+            "?start_date=2026-10-22&end_date=2026-10-01",
+            "?start_date=2021-08-01&end_date=2041-08-01",
+            "?end_date=2041-08-01",
+        ],
     )
     def test_rejects_bad_ranges(self, query):
         app = _build_app(MagicMock(spec=Session))
         assert TestClient(app).get(f"/homelab/training_load/fitness{query}").status_code == 422
+
+
+def _pace(effective_from: date, s_per_mi: int, user_id: int = OWNER) -> ThresholdPace:
+    return ThresholdPace(user_id=user_id, effective_from=effective_from, threshold_pace=s_per_mi * 1000 / 1609.344)
+
+
+class TestThresholdPaces:
+    PACES = ((date(2021, 12, 5), 265.7), (date(2022, 3, 13), 248.42), (date(2026, 9, 21), 245.44))
+
+    @pytest.mark.parametrize(
+        ("day", "expected"),
+        [
+            (date(2021, 8, 22), 265.7),  # before the first row: the first row's
+            (date(2021, 12, 5), 265.7),
+            (date(2022, 3, 12), 265.7),
+            (date(2022, 3, 13), 248.42),  # the day it starts
+            (date(2026, 9, 20), 248.42),
+            (date(2026, 11, 28), 245.44),  # the last row has no end
+        ],
+    )
+    def test_pace_on(self, day, expected):
+        assert load_crud.pace_on(self.PACES, day) == expected
+
+    def test_pace_on_without_rows(self):
+        assert load_crud.pace_on([], date(2026, 1, 1)) is None
+
+    def test_runs_score_against_the_pace_of_their_local_date(self, db):
+        # A 10 km hour: pace load = (threshold pace / 6:00/km)^2 x 100.
+        db.add_all(
+            [
+                _settings(),
+                _pace(date(2026, 1, 1), 400),
+                _pace(date(2026, 9, 21), 395),
+                _activity(1, datetime(2026, 9, 20, 12, tzinfo=UTC)),
+                # 03:00 UTC on Sep 21 is still Sep 20 in Los Angeles.
+                _activity(2, datetime(2026, 9, 21, 3, tzinfo=UTC), timezone="America/Los_Angeles"),
+                _activity(3, datetime(2026, 9, 21, 12, tzinfo=UTC)),
+                _activity(4, datetime(2025, 6, 1, 12, tzinfo=UTC)),
+                _activity(5, datetime(2026, 9, 21, 12, tzinfo=UTC), user_id=OTHER),
+                _settings(OTHER),
+            ]
+        )
+        db.commit()
+
+        load_crud.ensure_loads(OWNER, [1, 2, 3, 4], db)
+        load_crud.ensure_loads(OTHER, [5], db)
+        stored = {row.activity_id: row.pace_load for row in db.scalars(select(ActivityLoad))}
+
+        def expected(s_per_mi: float) -> float:
+            return (s_per_mi * 1000 / 1609.344 / 360) ** 2 * 100
+
+        assert stored == {
+            1: pytest.approx(expected(400)),
+            2: pytest.approx(expected(400)),
+            3: pytest.approx(expected(395)),
+            4: pytest.approx(expected(400)),  # before the first row
+            5: pytest.approx(expected(420)),  # no rows: the settings' pace
+        }
+
+    CSV = (
+        "effective_from,effective_to,vdot,threshold_pace_s_per_km,threshold_pace_min_mi,status,source_date,source,"
+        "source_activity_id\n"
+        "2022-03-13,2022-06-05,51.7,248.42,6:40,in_window,2022-03-13,Shamrock'n Half,1568\n"
+        "2021-12-05,2022-02-27,47.2,265.7,7:08,in_window,2021-12-05,CIM 2021,135\n"
+        "2026-09-21,,52.5,245.44,6:35,in_window,2026-09-21,5k time trial,\n"
+    )
+
+    def test_read_paces(self):
+        rows = cli.read_paces(self.CSV.splitlines(keepends=True))
+        assert [(r.effective_from, r.threshold_pace, r.source, r.source_activity_id) for r in rows] == [
+            (date(2021, 12, 5), 265.7, "CIM 2021", 135),
+            (date(2022, 3, 13), 248.42, "Shamrock'n Half", 1568),
+            (date(2026, 9, 21), 245.44, "5k time trial", None),
+        ]
+
+    @pytest.mark.parametrize(
+        ("csv_text", "message"),
+        [
+            ("effective_from,pace\n2022-01-01,250\n", "missing column"),
+            ("effective_from,threshold_pace_s_per_km\n", "no rows"),
+            ("effective_from,threshold_pace_s_per_km\n2022-13-01,250\n", "line 2"),
+            ("effective_from,threshold_pace_s_per_km\n2022-01-01,fast\n", "line 2"),
+            ("effective_from,threshold_pace_s_per_km\n2022-01-01,0\n", "out of range"),
+            ("effective_from,threshold_pace_s_per_km\n2022-01-01,250\n2022-01-01,251\n", "line 3"),
+            ("effective_from,threshold_pace_s_per_km,source_activity_id\n2022-01-01,250,x\n", "line 2"),
+        ],
+    )
+    def test_read_paces_rejects(self, csv_text, message):
+        with pytest.raises(ValueError, match=message):
+            cli.read_paces(csv_text.splitlines(keepends=True))
+
+    def test_set_paces_replaces_the_users_rows_and_makes_loads_stale(self, db):
+        db.add_all(
+            [
+                _settings(),
+                _pace(date(2020, 1, 1), 400),
+                _pace(date(2020, 1, 1), 400, user_id=OTHER),
+                _settings(OTHER),
+                _activity(1, START),
+            ]
+        )
+        db.commit()
+        load_crud.ensure_loads(OWNER, [1], db)
+        before = db.get(ActivityLoad, 1).pace_load
+
+        assert cli.set_paces(db, OWNER, cli.read_paces(self.CSV.splitlines(keepends=True))) == 3
+
+        stored = db.scalars(select(ThresholdPace).order_by(ThresholdPace.user_id, ThresholdPace.effective_from)).all()
+        assert [(r.user_id, str(r.effective_from)) for r in stored] == [
+            (OWNER, "2021-12-05"),
+            (OWNER, "2022-03-13"),
+            (OWNER, "2026-09-21"),
+            (OTHER, "2020-01-01"),
+        ]
+        load_crud.ensure_loads(OWNER, [1], db)
+        db.expire_all()
+        after = db.get(ActivityLoad, 1).pace_load
+        assert after == pytest.approx(
+            before * (245.44 / (400 * 1000 / 1609.344)) ** 2
+        )  # START is in the 2026-09-21 row
+
+    def test_paces_command_reads_a_file(self, db, tmp_path, capsys):
+        path = tmp_path / "paces.csv"
+        path.write_text(self.CSV, encoding="utf-8")
+        assert cli._import_paces(db, OWNER, str(path)) == 0
+        out = capsys.readouterr().out
+        assert "7:08/mi" in out
+        assert "6:35/mi" in out
+        assert len(db.scalars(select(ThresholdPace)).all()) == 3
+
+    def test_paces_command_reports_a_bad_file(self, db, tmp_path, capsys):
+        assert cli._import_paces(db, OWNER, str(tmp_path / "missing.csv")) == 2
+        assert "paces:" in capsys.readouterr().err

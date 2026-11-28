@@ -28,6 +28,7 @@ import {
   FORM_ZONE_COLORS,
   FORM_ZONE_TICKS,
   FORM_ZONES,
+  LONG_RANGE_DAYS,
   formAxisRange,
   formZone,
   formZoneBands,
@@ -68,14 +69,20 @@ const fitnessColor = computed(() => FITNESS_FATIGUE_COLORS[theme.value].fitness)
 const fatigueColor = computed(() => FITNESS_FATIGUE_COLORS[theme.value].fatigue)
 const LOAD_COLOR = themeColor('--color-brand-mid')
 
-const dateLabels = computed(() => {
-  const format = new Intl.DateTimeFormat(locale.value, {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  })
-  return days.value.map((day) => format.format(new Date(`${day.date}T00:00:00Z`)))
-})
+// Over several years a date needs its year, and a day's load bar would be
+// under a pixel wide, so the load chart sums each week instead.
+const isLongRange = computed(() => days.value.length > LONG_RANGE_DAYS)
+const dateFormat = computed(
+  () =>
+    new Intl.DateTimeFormat(locale.value, {
+      month: 'short',
+      day: 'numeric',
+      year: isLongRange.value ? 'numeric' : undefined,
+      timeZone: 'UTC',
+    }),
+)
+const formatDate = (iso: string) => dateFormat.value.format(new Date(`${iso}T00:00:00Z`))
+const dateLabels = computed(() => days.value.map((day) => formatDate(day.date)))
 
 const fitnessChart = computed<ChartRenderOptions>(() => ({
   kind: 'line',
@@ -135,23 +142,31 @@ const formChart = computed<ChartRenderOptions>(() => {
   }
 })
 
-const loadChart = computed<ChartRenderOptions>(() => ({
-  kind: 'bar',
-  labels: dateLabels.value,
-  xMaxTicks: 6,
-  hoverIndex: true,
-  valueFormat: formatWhole,
-  series: [
-    {
-      label: t('trainingLoad.label'),
-      data: days.value.map((day) => day.load),
-      color: LOAD_COLOR,
-    },
-  ],
-}))
+const weekRows = computed(() =>
+  fitnessWeekRows(days.value, currentUser.value?.firstDayOfWeek ?? 'monday'),
+)
+
+const loadChart = computed<ChartRenderOptions>(() => {
+  // Oldest first, like the days.
+  const weekly = isLongRange.value ? [...weekRows.value].reverse() : null
+  return {
+    kind: 'bar',
+    labels: weekly ? weekly.map((week) => formatDate(week.start)) : dateLabels.value,
+    xMaxTicks: 6,
+    hoverIndex: true,
+    valueFormat: formatWhole,
+    series: [
+      {
+        label: t('trainingLoad.label'),
+        data: weekly ? weekly.map((week) => week.load) : days.value.map((day) => day.load),
+        color: LOAD_COLOR,
+      },
+    ],
+  }
+})
 
 const weeks = computed(() =>
-  fitnessWeekRows(days.value, currentUser.value?.firstDayOfWeek ?? 'monday').map((row) => ({
+  weekRows.value.map((row) => ({
     ...row,
     label: weekRangeLabel(
       weekOf(row.start, currentUser.value?.firstDayOfWeek ?? 'monday'),
@@ -282,7 +297,9 @@ const warmup = computed(() => {
           </ul>
         </FitnessChartCard>
         <FitnessChartCard
-          :title="t('trainingLoad.fitness.dailyLoad')"
+          :title="
+            t(isLongRange ? 'trainingLoad.fitness.weeklyLoad' : 'trainingLoad.fitness.dailyLoad')
+          "
           :accent-color="LOAD_COLOR"
           :render="loadChart"
         />

@@ -190,6 +190,7 @@ the schema (see `backend/tests/homelab/test_activity_tags.py`).
 | `homelab.activity_tags` | Activity tags: `(activity_id → activities.id ON DELETE CASCADE, tag ∈ race/workout/long_run/nsm_short/nsm_medium/nsm_long/daniels_2q, created_at)`, PK `(activity_id, tag)` | `hl0001`, CHECK widened by `hl0002` and `hl0008` |
 | `homelab.lap_intensity_overrides` | The owner's lap intensity corrections: `(lap_id → activity_laps.id ON DELETE CASCADE, intensity ∈ FIT's active/interval/warmup/cooldown/recovery/rest/other, updated_at)`, PK `lap_id` | `hl0003` |
 | `homelab.training_load_settings` | The owner's Intervals.icu thresholds: `(user_id → users.id ON DELETE CASCADE, resting_hr, threshold_hr, max_hr, threshold_pace s/km, updated_at)`, PK `user_id` | `hl0004` |
+| `homelab.threshold_paces` | The owner's threshold pace over time: `(user_id → users.id ON DELETE CASCADE, effective_from date, threshold_pace s/km, source, source_activity_id)`, PK `(user_id, effective_from)` | `hl0010` |
 | `homelab.activity_loads` | Cache of each activity's training load: `(activity_id → activities.id ON DELETE CASCADE, load, source ∈ pace/hr/none, pace_load, hr_load, activity_type, computed_at)`, PK `activity_id` | `hl0004` |
 | `homelab.sleep_hrv` | Nightly HRV from Eight Sleep: `(user_id → users.id ON DELETE CASCADE, date, hrv_ms, avg_7d_ms, baseline_ms, range_low_ms, range_high_ms, source)`, PK `(user_id, date)`. Rebuilt by the sync's daily history run | `hl0005` |
 | `homelab.withings_tokens` | One row per user who linked Withings: `(user_id → users.id ON DELETE CASCADE, withings_userid, access_token, refresh_token, expires_at, scope, updated_at)`, both tokens Fernet-encrypted with `FERNET_KEY`. Dropping it only unlinks Withings | `hl0007` |
@@ -303,25 +304,40 @@ and `frontend/src/features/trainingLoad/`.
   the settings. Readers (`crud.ensure_loads`, called by the training log and the activity
   endpoint) compute rows that are missing, or stale because the settings or the activity's type
   changed, at most 50 per request. So new imports need no hook in upstream's import code.
-- **Only activities from `crud.LOAD_START` (2026-01-01) get a load.** To go further back, move
-  it and run the backfill with `--since`.
-- **Settings and backfill**, in the backend container from `/app/backend` (a few seconds for
-  ~540 activities). The backfill only writes `homelab.activity_loads`; undo is deleting its rows:
+- **Threshold pace changes over time.** `homelab.threshold_paces` holds the owner's threshold
+  pace from each race or time trial on (VDOT-derived, imported 2026-11-28 from a CSV covering
+  CIM 2021 to the 2026-09-21 5k time trial). A run uses the row in effect on its local date;
+  one before the first row uses the first row's pace (CIM 2021's 7:08/mi covers Aug–Dec 2021).
+  Without rows, runs use the settings' single pace. Heart-rate thresholds stay constant.
+  **The latest row (6:35/mi) is faster than the 7:00/mi set in Intervals**, so since the import
+  run loads read about 12% below Intervals' and the 2026-10-22 checks below no longer hold
+  exactly. That was the owner's choice: the VDOT paces everywhere, not scaled to Intervals'.
+  To change a pace, edit the CSV and import it again (it replaces every row).
+- **Loads start at `crud.LOAD_START` (2021-08-01)**, the month the owner's history starts. To
+  go further back, move it and run the backfill with `--since`.
+- **Settings, paces and backfill**, in the backend container from `/app/backend` (about 13 s
+  for ~2,500 activities). The CSV needs the columns `effective_from` and
+  `threshold_pace_s_per_km` (optional `source`, `source_activity_id`; others are ignored). The
+  backfill only writes `homelab.activity_loads`; undo is deleting its rows:
 
   ```sh
   python -m homelab.training_load.cli settings --user-id 1 --resting-hr 43 --threshold-hr 159 --max-hr 175 --threshold-pace 7:00/mi
+  python -m homelab.training_load.cli paces --user-id 1 --csv - < threshold_paces.csv   # docker exec -i
   python -m homelab.training_load.cli backfill            # dry run: counts and the last 15
   python -m homelab.training_load.cli backfill --apply
   ```
 
-  Rerun the backfill after changing settings; readers would otherwise recompute 50 at a time.
+  Rerun the backfill after changing settings or paces; readers would otherwise recompute 50 at
+  a time.
 
 **Fitness, fatigue and form** (phase 2) are on the **Fitness** page (`/fitness`, under
-Activities): today's Fitness, Fatigue, Form and Ramp, charts over 6 weeks to a year, and a
-weekly table laid out like Intervals' week summaries. Nothing is stored: `fitness_crud.py`
-rebuilds the series from `homelab.activity_loads` on each request
-(`GET /api/v1/homelab/training_load/fitness?start_date&end_date`), starting from zero at
-`LOAD_START`, which is why the page warns that values read low until about 84 days later.
+Activities): today's Fitness, Fatigue, Form and Ramp, charts over 6 weeks to a year or all
+time, and a weekly table laid out like Intervals' week summaries. Nothing is stored:
+`fitness_crud.py` rebuilds the series from `homelab.activity_loads` on each request
+(`GET /api/v1/homelab/training_load/fitness?start_date&end_date`; no `start_date` means from
+`LOAD_START`), starting from zero at `LOAD_START`, which is why the page warns that values read
+low until about 84 days later. All time (~1,950 days) takes about 0.1 s. Over 400 days the load
+chart shows weekly totals and the dates carry their year.
 
 - **Rules** (`fitness.py`): fitness and fatigue are exponentially weighted daily loads over 42
   and 7 days (`today = yesterday · e^(-1/days) + load · (1 − e^(-1/days))`, the day's own load
