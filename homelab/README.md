@@ -15,9 +15,10 @@ here; a port, env var or vhost is fixed there.
 Everything the fork adds lives under `homelab/`, in `backend/app/homelab/` (fork backend code
 and its database migrations; the image only ships `backend/`), in
 `frontend/src/features/activityTags/`, `frontend/src/features/trainingLog/`,
-`frontend/src/features/lapIntensity/`, `frontend/src/features/lapPauses/` and
-`frontend/src/features/trainingLoad/` and their `activityTags.json` / `trainingLog.json` /
-`lapIntensity.json` / `lapPauses.json` / `trainingLoad.json` locale files,
+`frontend/src/features/lapIntensity/`, `frontend/src/features/lapPauses/`,
+`frontend/src/features/trainingLoad/` and `frontend/src/features/trainingPlan/` and their
+`activityTags.json` / `trainingLog.json` / `lapIntensity.json` / `lapPauses.json` /
+`trainingLoad.json` / `trainingPlan.json` locale files,
 in `frontend/src/features/gearMileage/`, `frontend/src/features/healthCharts/` and
 `frontend/src/features/activityGap/`, in `frontend/vite.config.homelab.ts`, in `backend/app/.gitignore`, in
 `.github/workflows/homelab-image.yml` and in `CLAUDE.md`. Keep it that way where possible:
@@ -196,6 +197,7 @@ the schema (see `backend/tests/homelab/test_activity_tags.py`).
 | `homelab.withings_tokens` | One row per user who linked Withings: `(user_id → users.id ON DELETE CASCADE, withings_userid, access_token, refresh_token, expires_at, scope, updated_at)`, both tokens Fernet-encrypted with `FERNET_KEY`. Dropping it only unlinks Withings | `hl0007` |
 | `homelab.sleep_heart_rate` | Nightly sleeping heart rate from Eight Sleep, same shape in bpm: `(user_id, date, hr_bpm, avg_7d_bpm, baseline_bpm, range_low_bpm, range_high_bpm, source)`, PK `(user_id, date)`. `hr_bpm` duplicates `health_sleep.resting_heart_rate`; the rest has no upstream column | `hl0006` |
 | `homelab.activity_gaps` | Each run's grade-adjusted pace: `(activity_id → activities.id ON DELETE CASCADE, gap_pace s/m like activities.pace, status ∈ ok/indoor/no_data, activity_type, computed_at)`, PK `activity_id`. A cache; `gap_pace` is null unless `status` is `ok` | `hl0009` |
+| `homelab.training_plans` | Uploaded training plans: `(id, user_id → users.id ON DELETE CASCADE, slug, name, start_date, end_date, race_date, document JSONB, uploaded_at)`, unique `(user_id, slug)`. The plan is the validated document; progress is never stored | `hl0011` |
 
 **Lap intensity and training-log quality.** A lap's effective intensity is its override, else
 the recorded `activity_laps.intensity`, else `active` (FIT's default, what a lap of an
@@ -365,6 +367,46 @@ chart shows weekly totals and the dates carry their year.
   and today's Form number is drawn in its zone's colour. Blue and purple only stay apart for
   red-green colour-blind readers when their lightness differs, so `FITNESS_FATIGUE_COLORS`
   is per theme and validated like the zone colours.
+
+### Training plan
+
+The **Plan** page (`/plan`, under Activities) and a card on the home page track a training plan
+week by week: past weeks scored against their targets, the current week's progress and what is
+left of it, the weeks ahead, and the countdown to the goal race and the races on the way. Code
+in `backend/app/homelab/training_plan/` (`progress.py` holds the rules) and
+`frontend/src/features/trainingPlan/`; the home card is one marked line in `HomeView.vue`.
+
+- **Where the plan comes from.** The owner's planning workspace (athletic-training) keeps the
+  plan and uploads it whole: `PUT /api/v1/homelab/training_plans/{slug}` with a
+  `TrainingPlanDocument` (weeks of time targets in seconds, elevation in metres, strength and
+  prehab counts, and sessions with their kind, full duration and rep time). An upload with the
+  same slug replaces the plan. **The plan's content is never in this repo**: tests use a
+  made-up plan, and no plan is seeded. `GET /api/v1/homelab/training_plans` lists the plans,
+  `DELETE .../{slug}` removes one.
+- **Targets are weekly, never daily.** "Time left" is the week's total less what was run; it
+  splits into the sessions and long run still to do and the easy running that would hit the
+  total, with the days left shown but no assumption about which are run.
+- **Progress is computed on every read** (`GET .../progress?today=`), from the training log's
+  activities (local dates, tags, quality laps). Nothing is cached, so a new upload or sync, an
+  edit, a tag, a type change or a lap-intensity override shows on the next read. The frontend
+  keys the query under the activities prefix (every activity mutation refreshes it), the
+  lap-intensity mutation invalidates it too, and the page polls every 5 minutes for activities
+  the server syncs.
+- **How a week is measured** (runs only, types 1, 2, 3, 34, 40):
+  - Total is timer time. Sessions are runs tagged race, workout or a method tag; `nsm_short`,
+    `nsm_medium`, `nsm_long` and `race` fill planned sessions of their kind, and a session no
+    kind claims fills any open one, in plan order. Beyond that they are extras.
+  - Quality is the sessions' quality laps, as in the training log.
+  - The long run is the longest non-session run. In the current week it counts only from 90%
+    of its target, because the namer's `long_run` tag marks the longest run *so far*.
+  - Untagged runs on a race day (separately recorded warm-up and cool-down) count in the total
+    but not as easy or the long run. A session marked `excluded_from_totals` (a race the
+    plan's totals leave out) is dropped from every figure but distance, with its race-day runs.
+  - Strength is types 19 and 20, prehab 1001.
+- **Scoring** a finished week: within 5% of a target either way is on target, within 10% amber,
+  beyond red. Over counts like under: the plan says to hold the total rather than push it.
+- **Which plan.** The current one is the plan running today (the latest-starting if they
+  overlap), else the next to start, else the last to end.
 
 ### Fork-only activity types
 
