@@ -9,6 +9,7 @@ import UserDistanceStats from '@/features/home/components/UserDistanceStats.vue'
 import UserGoalResults from '@/features/home/components/UserGoalResults.vue'
 import HomeActivityCard from '@/features/home/components/HomeActivityCard.vue'
 import HomeActivityCardSkeleton from '@/features/home/components/HomeActivityCardSkeleton.vue'
+import PlanHomeCard from '@/features/trainingPlan/components/PlanHomeCard.vue' // homelab fork
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -241,6 +242,9 @@ function onRefresh(): void {
           @change="onFileChange"
         />
       </Card>
+
+      <!-- homelab fork: this week of the training plan, on every screen size. -->
+      <PlanHomeCard />
 
       <!-- Distance stats — hidden on small screens. -->
       <div class="hidden lg:block">

@@ -2707,6 +2707,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/homelab/training_plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Training Plans
+         * @description The requester's plans, latest first.
+         */
+        get: operations["read_training_plans_api_v1_homelab_training_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/homelab/training_plans/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Training Plan Progress
+         * @description A plan's weeks with what was done, computed from the activities on every call.
+         */
+        get: operations["read_training_plan_progress_api_v1_homelab_training_plans_progress_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/homelab/training_plans/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Training Plan
+         * @description Upload a plan, replacing the requester's plan with this slug if there is one.
+         */
+        put: operations["put_training_plan_api_v1_homelab_training_plans__slug__put"];
+        post?: never;
+        /**
+         * Delete Training Plan
+         * @description Delete one of the requester's plans.
+         */
+        delete: operations["delete_training_plan_api_v1_homelab_training_plans__slug__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/idp": {
         parameters: {
             query?: never;
@@ -9949,6 +10013,210 @@ export interface components {
          */
         PasswordType: "strict" | "length_only";
         /**
+         * PlanActivity
+         * @description An activity counted in a week, trimmed to what the page links and shows.
+         */
+        PlanActivity: {
+            /** Id */
+            id: number;
+            /**
+             * Local Date
+             * Format: date
+             */
+            local_date: string;
+            /** Name */
+            name: string;
+            /**
+             * Quality S
+             * @default 0
+             */
+            quality_s: number;
+            /** Timer S */
+            timer_s: number;
+        };
+        /**
+         * PlanRace
+         * @description A race in the plan: the goal race or one on the way.
+         */
+        PlanRace: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Goal */
+            goal?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Role
+             * @description e.g. A race, B race
+             */
+            role?: string | null;
+            /**
+             * Start Time
+             * @description Local start time as written, e.g. 7:30 am
+             */
+            start_time?: string | null;
+        };
+        /**
+         * PlanSession
+         * @description One planned session (a workout or race), on no particular day.
+         */
+        PlanSession: {
+            /**
+             * Duration S
+             * @description Whole session: warm-up, reps, rest and cool-down
+             */
+            duration_s: number;
+            /**
+             * Excluded From Totals
+             * @description The week's targets leave this session out (a race the plan totals exclude)
+             * @default false
+             */
+            excluded_from_totals: boolean;
+            kind: components["schemas"]["SessionKind"];
+            /**
+             * Label
+             * @description The session as the plan writes it, e.g. 10 x 3 min
+             */
+            label: string;
+            /**
+             * Quality S
+             * @description Rep or race time
+             * @default 0
+             */
+            quality_s: number;
+        };
+        /**
+         * PlanSessionProgress
+         * @description A planned session and the activity that did it, if any.
+         */
+        PlanSessionProgress: {
+            activity?: components["schemas"]["PlanActivity"] | null;
+            /**
+             * Duration S
+             * @description Whole session: warm-up, reps, rest and cool-down
+             */
+            duration_s: number;
+            /**
+             * Excluded From Totals
+             * @description The week's targets leave this session out (a race the plan totals exclude)
+             * @default false
+             */
+            excluded_from_totals: boolean;
+            kind: components["schemas"]["SessionKind"];
+            /**
+             * Label
+             * @description The session as the plan writes it, e.g. 10 x 3 min
+             */
+            label: string;
+            /**
+             * Quality S
+             * @description Rep or race time
+             * @default 0
+             */
+            quality_s: number;
+        };
+        /**
+         * PlanTargets
+         * @description A week's running targets.
+         *
+         *     ``total_s`` is all running time: quality, easy, the long run, and the
+         *     warm-ups, cool-downs and rest of sessions. ``quality_s`` is rep and race
+         *     time only, ``easy_s`` every run that is neither a session nor the long
+         *     run, so the parts do not add up to the total. ``long_run_s`` is 0 in a
+         *     week without a long run.
+         */
+        PlanTargets: {
+            /**
+             * Easy S
+             * @default 0
+             */
+            easy_s: number;
+            /** Elevation M */
+            elevation_m?: number | null;
+            /**
+             * Long Run S
+             * @default 0
+             */
+            long_run_s: number;
+            /**
+             * Prehab
+             * @default 0
+             */
+            prehab: number;
+            /**
+             * Quality S
+             * @default 0
+             */
+            quality_s: number;
+            /**
+             * Strength
+             * @default 0
+             */
+            strength: number;
+            /** Total S */
+            total_s: number;
+        };
+        /**
+         * PlanWeek
+         * @description One Monday-to-Sunday week of the plan.
+         */
+        PlanWeek: {
+            /** Focus */
+            focus?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Number */
+            number: number;
+            /** Phase */
+            phase?: string | null;
+            /** Sessions */
+            sessions?: components["schemas"]["PlanSession"][];
+            /** Strides */
+            strides?: string | null;
+            targets: components["schemas"]["PlanTargets"];
+        };
+        /**
+         * PlanWeekProgress
+         * @description One plan week with its targets and what was done.
+         */
+        PlanWeekProgress: {
+            actual: components["schemas"]["WeekActuals"];
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /**
+             * Extra Sessions
+             * @description Session activities beyond the planned sessions
+             */
+            extra_sessions?: components["schemas"]["PlanActivity"][];
+            /** Focus */
+            focus?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Number */
+            number: number;
+            /** Phase */
+            phase?: string | null;
+            /** @description The current week only */
+            remaining?: components["schemas"]["WeekRemaining"] | null;
+            /** Sessions */
+            sessions: components["schemas"]["PlanSessionProgress"][];
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            status: components["schemas"]["WeekStatus"];
+            /** Strides */
+            strides?: string | null;
+            targets: components["schemas"]["PlanTargets"];
+        };
+        /**
          * ProblemDetail
          * @description An RFC 9457 problem document, as returned for every API error.
          *
@@ -10416,6 +10684,17 @@ export interface components {
             units: components["schemas"]["Units"];
         };
         /**
+         * SessionKind
+         * @description What a planned session is, matched to an activity by its tag.
+         *
+         *     ``short``, ``medium`` and ``long`` are the Norwegian Singles Method's
+         *     sub-threshold sessions (tags ``nsm_short``, ``nsm_medium``, ``nsm_long``);
+         *     ``race`` matches the ``race`` tag; ``other`` is any other workout. A
+         *     session activity no kind claims fills any planned session left over.
+         * @enum {string}
+         */
+        SessionKind: "short" | "medium" | "long" | "race" | "other";
+        /**
          * SignUpConfirm
          * @description Request schema for confirming a sign-up.
          *
@@ -10865,6 +11144,114 @@ export interface components {
              * @description Local date of the most recent activity
              */
             last_date?: string | null;
+        };
+        /**
+         * TrainingPlanDocument
+         * @description A whole plan, as uploaded. Week ``n`` runs from ``start_date + 7(n-1)`` days.
+         */
+        TrainingPlanDocument: {
+            /** Goal */
+            goal?: string | null;
+            /** Name */
+            name: string;
+            /** @description The goal race, in the last week */
+            race: components["schemas"]["PlanRace"];
+            /**
+             * Races
+             * @description Other races
+             */
+            races?: components["schemas"]["PlanRace"][];
+            /**
+             * Source Revision
+             * @description Where the plan came from, e.g. a git commit
+             */
+            source_revision?: string | null;
+            /**
+             * Start Date
+             * Format: date
+             * @description Monday of week 1
+             */
+            start_date: string;
+            /** Weeks */
+            weeks: components["schemas"]["PlanWeek"][];
+        };
+        /**
+         * TrainingPlanProgress
+         * @description A plan with every week's progress as of ``today``.
+         */
+        TrainingPlanProgress: {
+            /**
+             * Current Week
+             * @description Null before the plan starts or after it ends
+             */
+            current_week?: number | null;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Goal */
+            goal?: string | null;
+            /** Name */
+            name: string;
+            race: components["schemas"]["PlanRace"];
+            /** Races */
+            races: components["schemas"]["PlanRace"][];
+            /** Slug */
+            slug: string;
+            /** Source Revision */
+            source_revision?: string | null;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /**
+             * Uploaded At
+             * Format: date-time
+             */
+            uploaded_at: string;
+            /** Weeks */
+            weeks: components["schemas"]["PlanWeekProgress"][];
+        };
+        /**
+         * TrainingPlanSummary
+         * @description A stored plan, without its weeks.
+         */
+        TrainingPlanSummary: {
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Name */
+            name: string;
+            /**
+             * Race Date
+             * Format: date
+             */
+            race_date: string;
+            /** Race Name */
+            race_name: string;
+            /** Slug */
+            slug: string;
+            /** Source Revision */
+            source_revision?: string | null;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * Uploaded At
+             * Format: date-time
+             */
+            uploaded_at: string;
         };
         /**
          * TypeBreakdownItem
@@ -12407,6 +12794,57 @@ export interface components {
             updated: number;
         };
         /**
+         * WeekActuals
+         * @description What was run in a week, measured the way the targets are.
+         *
+         *     Runs only, except the strength and prehab counts. A session the plan
+         *     excludes from its totals is left out of every figure except distance.
+         */
+        WeekActuals: {
+            /**
+             * Distance M
+             * @default 0
+             */
+            distance_m: number;
+            /**
+             * Easy S
+             * @default 0
+             */
+            easy_s: number;
+            /**
+             * Elevation M
+             * @default 0
+             */
+            elevation_m: number;
+            /** @description The longest run that is not a session; mid-week, only once it reaches 90% of the target */
+            long_run?: components["schemas"]["PlanActivity"] | null;
+            /**
+             * Prehab
+             * @default 0
+             */
+            prehab: number;
+            /**
+             * Quality S
+             * @default 0
+             */
+            quality_s: number;
+            /**
+             * Runs
+             * @default 0
+             */
+            runs: number;
+            /**
+             * Strength
+             * @default 0
+             */
+            strength: number;
+            /**
+             * Total S
+             * @default 0
+             */
+            total_s: number;
+        };
+        /**
          * WeekDay
          * @description Days of the week enumeration.
          *
@@ -12421,6 +12859,44 @@ export interface components {
          * @enum {string}
          */
         WeekDay: "sunday" | "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday";
+        /**
+         * WeekRemaining
+         * @description What is left of the current week's targets.
+         *
+         *     ``easy_s`` is the total left after the sessions and long run still to
+         *     come: the easy running that would hit the total. ``days_left`` counts
+         *     today; nothing assumes how many of them are run.
+         */
+        WeekRemaining: {
+            /** Days Left */
+            days_left: number;
+            /**
+             * Easy S
+             * @default 0
+             */
+            easy_s: number;
+            /**
+             * Long Run S
+             * @default 0
+             */
+            long_run_s: number;
+            /**
+             * Sessions
+             * @default 0
+             */
+            sessions: number;
+            /**
+             * Total S
+             * @default 0
+             */
+            total_s: number;
+        };
+        /**
+         * WeekStatus
+         * @description Where a plan week sits relative to today.
+         * @enum {string}
+         */
+        WeekStatus: "past" | "current" | "future";
         /**
          * WeekSummary
          * @description Weekly activity summary within a month.
@@ -16919,10 +17395,10 @@ export interface operations {
     read_training_log_api_v1_homelab_training_log_get: {
         parameters: {
             query: {
+                /** @description Inclusive first local date */
+                start_date: string;
                 /** @description Inclusive last local date */
                 end_date: string;
-                /** @description Inclusive first local date; omitted, from the loads start */
-                start_date?: string | null;
             };
             header?: never;
             path?: never;
@@ -16975,6 +17451,162 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrainingLogRange"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_training_plans_api_v1_homelab_training_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingPlanSummary"][];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_training_plan_progress_api_v1_homelab_training_plans_progress_get: {
+        parameters: {
+            query?: {
+                /** @description The plan; omit for the current one */
+                slug?: string | null;
+                /** @description The requester's local date; defaults to the server's */
+                today?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingPlanProgress"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    put_training_plan_api_v1_homelab_training_plans__slug__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The plan's slug, e.g. napa-2027 */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrainingPlanDocument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingPlanSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_training_plan_api_v1_homelab_training_plans__slug__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The plan's slug, e.g. napa-2027 */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description Unexpected error */

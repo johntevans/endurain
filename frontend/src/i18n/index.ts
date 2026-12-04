@@ -27,6 +27,8 @@ import enLapIntensity from './locales/en/lapIntensity.json'
 import enLapPauses from './locales/en/lapPauses.json'
 // Homelab fork: training load (features/trainingLoad).
 import enTrainingLoad from './locales/en/trainingLoad.json'
+// Homelab fork: training plan (features/trainingPlan).
+import enTrainingPlan from './locales/en/trainingPlan.json'
 // Homelab fork: nightly HRV and heart rate (features/sleepMetrics).
 import enSleepMetrics from './locales/en/sleepMetrics.json'
 
@@ -57,6 +59,7 @@ const en = {
   lapIntensity: enLapIntensity, // homelab fork
   lapPauses: enLapPauses, // homelab fork
   trainingLoad: enTrainingLoad, // homelab fork
+  trainingPlan: enTrainingPlan, // homelab fork
   sleepMetrics: enSleepMetrics, // homelab fork
 }
 

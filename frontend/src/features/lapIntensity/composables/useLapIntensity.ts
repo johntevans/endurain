@@ -10,6 +10,7 @@ import { useToasts } from '@/composables/useToasts'
 import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
 import { isActivityOwner } from '@/features/activities/utils/privacy'
 import { fetchLapIntensities, setLapIntensity } from '@/features/lapIntensity/services/lapIntensity'
+import { trainingPlanQueryKeys } from '@/features/trainingPlan/composables/useTrainingPlan' // homelab fork
 
 /**
  * Query key for one activity's lap intensities. Under the `activities` prefix
@@ -68,6 +69,7 @@ export function useActivityLapIntensity(activity: MaybeRefOrGetter<Activity>) {
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: TRAINING_LOG_PREFIX })
+      void client.invalidateQueries({ queryKey: trainingPlanQueryKeys.all() })
     },
   })
 

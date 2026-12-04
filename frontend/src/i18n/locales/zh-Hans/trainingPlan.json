@@ -1,0 +1,96 @@
+{
+  "nav": "Plan",
+  "title": "Training plan",
+  "weekNumber": "Week {n}",
+  "weekOf": "Week {week} of {total}",
+  "startsOn": "Starts {date}",
+  "finished": "Plan finished",
+  "countdown": {
+    "label": "{race} in",
+    "value": "{weeks}w {days}d",
+    "days": "{n} day | {n} days",
+    "today": "{race} is today",
+    "past": "{race} was on {date}"
+  },
+  "metrics": {
+    "total": "Total",
+    "quality": "Quality",
+    "easy": "Easy",
+    "longRun": "Long run",
+    "elevation": "Elevation",
+    "distance": "Distance",
+    "strength": "Strength",
+    "prehab": "Prehab",
+    "sessions": "Sessions",
+    "ofTarget": "{actual} of {target}",
+    "progress": "{label}: {actual} of {target}"
+  },
+  "thisWeek": {
+    "title": "This week",
+    "left": "Left this week",
+    "leftTotal": "{time} to go",
+    "longRun": "Long run",
+    "easy": "Easy running",
+    "sessions": "Sessions",
+    "daysLeft": "{n} day left, today included | {n} days left, today included",
+    "reached": "You've reached this week's total.",
+    "longRunPending": "Not yet: a run counts as the long run from 90% of its target.",
+    "noLongRun": "No long run this week"
+  },
+  "sessions": {
+    "title": "Sessions",
+    "done": "Done",
+    "todo": "To do",
+    "extra": "Extra session",
+    "excluded": "Not in the week's totals",
+    "none": "No sessions planned",
+    "kind": {
+      "short": "Short",
+      "medium": "Medium",
+      "long": "Long",
+      "race": "Race",
+      "other": "Workout"
+    }
+  },
+  "block": {
+    "title": "The build",
+    "actual": "Run",
+    "target": "Target",
+    "hint": "Weekly running time against the plan's total."
+  },
+  "upcoming": {
+    "title": "Coming up",
+    "none": "No more weeks in this plan."
+  },
+  "past": {
+    "title": "Past weeks",
+    "none": "The first week isn't over yet.",
+    "week": "Week",
+    "miles": "Distance",
+    "strengthPrehab": "Strength / prehab",
+    "legend": "On target is within 5%, either way; amber within 10%; red beyond."
+  },
+  "week": {
+    "strides": "Strides",
+    "notes": "Notes",
+    "races": "Races"
+  },
+  "compliance": {
+    "on": "On target",
+    "near": "Within 10%",
+    "off": "More than 10% off"
+  },
+  "home": {
+    "title": "Plan",
+    "open": "Open the plan"
+  },
+  "uploaded": "Plan uploaded {date}, revision {revision}.",
+  "empty": {
+    "title": "No training plan",
+    "description": "Upload a plan from the planning workspace to see its weekly targets here."
+  },
+  "error": {
+    "title": "Couldn't load the plan",
+    "description": "Check your connection and try again."
+  }
+}

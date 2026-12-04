@@ -7,6 +7,7 @@ import {
   Bike, // homelab fork: gear
   Calendar,
   TrendingUp, // homelab fork: fitness
+  ClipboardList, // homelab fork: training plan
   LogOut,
   Search,
   Settings,
@@ -95,6 +96,15 @@ async function signOut(): Promise<void> {
         >
           <TrendingUp class="size-4" />
           <span>{{ t('trainingLoad.fitness.nav') }}</span>
+        </RouterLink>
+        <!-- homelab fork: training plan -->
+        <hr class="border-border" />
+        <RouterLink
+          :to="{ name: 'training-plan' }"
+          class="flex items-center gap-3 px-4 py-3 text-sm text-foreground hover:bg-accent hover:text-accent-foreground"
+        >
+          <ClipboardList class="size-4" />
+          <span>{{ t('trainingPlan.nav') }}</span>
         </RouterLink>
       </Card>
 

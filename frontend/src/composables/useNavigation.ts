@@ -4,6 +4,7 @@ import {
   Activity,
   Calendar,
   CalendarRange, // homelab fork: training log
+  ClipboardList, // homelab fork: training plan
   TrendingUp, // homelab fork: fitness
   Heart,
   List,
@@ -51,6 +52,7 @@ export function useNavigation() {
               { name: 'activities', label: t('nav.activitiesList'), icon: List },
               { name: 'summary', label: t('nav.summary'), icon: Calendar },
               { name: 'fitness', label: t('trainingLoad.fitness.nav'), icon: TrendingUp }, // homelab fork
+              { name: 'training-plan', label: t('trainingPlan.nav'), icon: ClipboardList }, // homelab fork
             ],
           },
           // homelab fork: the training log takes Gear's slot; Gear is in the user menu

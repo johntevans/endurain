@@ -94,6 +94,13 @@ const router = createRouter({
       meta: { requiresAuth: true, cardless: true },
     },
     {
+      // Homelab fork: training plan progress (features/trainingPlan).
+      path: '/plan',
+      name: 'training-plan',
+      component: () => import('@/features/trainingPlan/views/TrainingPlanView.vue'),
+      meta: { requiresAuth: true, cardless: true },
+    },
+    {
       path: '/gears',
       name: 'gears',
       component: () => import('@/features/gears/views/GearsView.vue'),
