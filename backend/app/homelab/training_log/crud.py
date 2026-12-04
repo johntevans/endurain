@@ -86,6 +86,8 @@ def get_training_log_activities(
     start_date: date,
     end_date: date,
     db: Session,
+    *,
+    include_loads: bool = True,
 ) -> list[training_log_schema.TrainingLogActivity]:
     """Get the user's activities whose local start date is in ``[start_date, end_date]``.
 
@@ -94,6 +96,8 @@ def get_training_log_activities(
         start_date: Inclusive first local date.
         end_date: Inclusive last local date.
         db: Database session.
+        include_loads: Attach each activity's training load, computing (and
+            committing) missing ones; the training plan leaves loads out.
 
     Returns:
         Activities in chronological order, each with its tags.
@@ -138,7 +142,7 @@ def get_training_log_activities(
 
         quality_ids = {row.id for row in rows if tags.get(row.id, set()) & intensity_schema.QUALITY_TAGS}
         quality = intensity_crud.get_quality_totals(quality_ids, db)
-        loads = load_crud.ensure_loads(user_id, (row.id for row in rows), db)
+        loads = load_crud.ensure_loads(user_id, (row.id for row in rows), db) if include_loads else {}
 
         result: list[training_log_schema.TrainingLogActivity] = []
         for row in rows:

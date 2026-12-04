@@ -13,6 +13,7 @@ from homelab.gear_mileage import router as gear_mileage_router
 from homelab.lap_intensity import router as lap_intensity_router
 from homelab.training_load import router as training_load_router
 from homelab.training_log import router as training_log_router
+from homelab.training_plan import router as training_plan_router
 from homelab.withings import public_router as withings_public_router
 
 router = APIRouter()
@@ -49,6 +50,12 @@ router.include_router(
     training_log_router.router,
     prefix=core_config.ROOT_PATH + "/homelab/training_log",
     tags=["homelab_training_log"],
+    dependencies=[Depends(auth_dependencies.validate_access_token)],
+)
+router.include_router(
+    training_plan_router.router,
+    prefix=core_config.ROOT_PATH + "/homelab/training_plans",
+    tags=["homelab_training_plans"],
     dependencies=[Depends(auth_dependencies.validate_access_token)],
 )
 router.include_router(
