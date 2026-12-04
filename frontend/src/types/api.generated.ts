@@ -11103,6 +11103,12 @@ export interface components {
              */
             quality_distance: number;
             /**
+             * Quality Elevation
+             * @description Metres climbed (ascent) in quality laps of a race, workout or NSM session; 0 otherwise
+             * @default 0
+             */
+            quality_elevation: number;
+            /**
              * Quality Time
              * @description Seconds in quality laps (active or interval) of a race, workout or NSM session; 0 otherwise
              * @default 0

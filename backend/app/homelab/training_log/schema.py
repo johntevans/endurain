@@ -35,6 +35,11 @@ class TrainingLogActivity(BaseModel):
         ge=0,
         description="Metres in quality laps of a race, workout or NSM session; 0 otherwise",
     )
+    quality_elevation: float = Field(
+        default=0,
+        ge=0,
+        description="Metres climbed (ascent) in quality laps of a race, workout or NSM session; 0 otherwise",
+    )
     load: int | None = Field(
         default=None,
         ge=0,

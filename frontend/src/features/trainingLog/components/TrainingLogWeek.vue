@@ -18,7 +18,6 @@ import {
   joinValue,
   loadTotal,
   metricHasAerobic,
-  metricHasQuality,
   metricTotal,
   qualityPercent,
   qualityTotal,
@@ -73,12 +72,9 @@ const aerobic = computed(() =>
     : null,
 )
 
-// The week's quality work (time or distance; elevation has none), as an
-// amount or as its share of the aerobic total, per the toggle.
+// The week's quality work (time, distance or elevation), as an amount or as
+// its share of the aerobic total, per the toggle.
 const quality = computed(() => {
-  if (!metricHasQuality(props.metric)) {
-    return null
-  }
   const value = qualityTotal(weekActivities.value, props.metric)
   return props.qualityDisplay === 'percent'
     ? `${qualityPercent(value, aerobicValue.value)}%`

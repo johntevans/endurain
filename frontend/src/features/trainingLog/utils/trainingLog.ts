@@ -295,13 +295,11 @@ export const MEASURE_OPTIONS: readonly MeasureOption[] = [
   'distance',
   'distance-percent',
   'elevation',
+  'elevation-percent',
 ]
 
 /** The measure pulldown entry for a metric and quality display. */
 export function measureOption(metric: TrainingLogMetric, quality: QualityDisplay): MeasureOption {
-  if (metric === 'elevation') {
-    return 'elevation'
-  }
   return quality === 'percent' ? `${metric}-percent` : metric
 }
 
@@ -315,14 +313,17 @@ export function measureSettings(option: MeasureOption): {
 }
 
 /**
- * The label key of a measure pulldown entry; the distance amount's names the
- * unit it counts in.
+ * The label key of a measure pulldown entry; the distance and elevation
+ * amounts' name the unit they count in.
  */
 export function measureLabelKey(option: MeasureOption, units: Units, swim: boolean): string {
+  const imperial = units === 'imperial'
+  if (option === 'elevation') {
+    return `trainingLog.measures.elevation.${imperial ? 'feet' : 'meters'}`
+  }
   if (option !== 'distance') {
     return `trainingLog.measures.${option}`
   }
-  const imperial = units === 'imperial'
   const unit = swim ? (imperial ? 'yards' : 'meters') : imperial ? 'miles' : 'kilometers'
   return `trainingLog.measures.distance.${unit}`
 }
@@ -418,9 +419,16 @@ export function metricHasAerobic(metric: TrainingLogMetric): metric is 'time' {
   return metric === 'time'
 }
 
-/** Whether a metric has a quality share (elevation has none). */
-export function metricHasQuality(metric: TrainingLogMetric): metric is 'time' | 'distance' {
-  return metric !== 'elevation'
+/** An activity's quality part of a metric, in seconds or metres. */
+export function qualityValue(activity: TrainingLogActivity, metric: TrainingLogMetric): number {
+  switch (metric) {
+    case 'time':
+      return activity.qualityTime
+    case 'distance':
+      return activity.qualityDistance
+    case 'elevation':
+      return activity.qualityElevation
+  }
 }
 
 /** Sum of the quality part of a metric over activities, in seconds or metres. */
@@ -428,13 +436,7 @@ export function qualityTotal(
   activities: readonly TrainingLogActivity[],
   metric: TrainingLogMetric,
 ): number {
-  if (!metricHasQuality(metric)) {
-    return 0
-  }
-  return activities.reduce(
-    (sum, activity) => sum + (metric === 'time' ? activity.qualityTime : activity.qualityDistance),
-    0,
-  )
+  return activities.reduce((sum, activity) => sum + qualityValue(activity, metric), 0)
 }
 
 /**

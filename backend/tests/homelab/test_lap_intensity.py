@@ -156,13 +156,13 @@ class TestQualityTotals:
         _seed(db, _activity(1, START))
         _seed(
             db,
-            _lap(11, 1, "warmup", 15, 2500),
-            _lap(12, 1, "active", 10, 3000),
-            _lap(13, 1, "rest", 2, 200),
-            _lap(14, 1, "interval", 10, 2900),
-            _lap(15, 1, None, 6, 1500),  # default: active
-            _lap(16, 1, "interval", 15, 2400),  # overridden to cooldown
-            _lap(17, 1, "active", 1, 300, total_timer_time=None),  # falls back to elapsed time
+            _lap(11, 1, "warmup", 15, 2500, total_ascent=20),
+            _lap(12, 1, "active", 10, 3000, total_ascent=40),
+            _lap(13, 1, "rest", 2, 200, total_ascent=5),
+            _lap(14, 1, "interval", 10, 2900, total_ascent=35),
+            _lap(15, 1, None, 6, 1500),  # default: active; no ascent recorded
+            _lap(16, 1, "interval", 15, 2400, total_ascent=30),  # overridden to cooldown
+            _lap(17, 1, "active", 1, 300, total_timer_time=None, total_ascent=3),  # falls back to elapsed time
             LapIntensityOverride(lap_id=16, intensity="cooldown"),
         )
 
@@ -170,6 +170,7 @@ class TestQualityTotals:
 
         assert totals[1].timer_time == pytest.approx((10 + 10 + 6) * 60 + 65)
         assert totals[1].distance == pytest.approx(3000 + 2900 + 1500 + 300)
+        assert totals[1].elevation == pytest.approx(40 + 35 + 3)
 
     def test_activities_without_laps_are_left_out(self, db):
         _seed(db, _activity(1, START), _activity(2, START))
@@ -239,6 +240,22 @@ class TestTrainingLogQuality:
         intensity_crud.set_lap_intensity(11, LapIntensityKey.WARMUP, OWNER, db)
 
         assert self._log(db) == {1: (1800, 6000)}
+
+    def test_quality_elevation_is_the_quality_laps_ascent(self, db):
+        _seed(db, _activity(1, START), _activity(2, START), _activity(3, START))
+        _seed(
+            db,
+            _lap(11, 1, "warmup", 15, 2500, total_ascent=25),
+            _lap(12, 1, "interval", 30, 6000, total_ascent=60),
+            _lap(13, 1, "active", 10, 2000),  # no ascent recorded
+            _lap(31, 3, "active", 10, 2000, total_ascent=40),
+            ActivityTag(activity_id=1, tag="workout"),
+            ActivityTag(activity_id=2, tag="race"),  # no laps: its whole elevation gain
+        )
+
+        result = training_log_crud.get_training_log_activities(OWNER, date(2026, 10, 12), date(2026, 10, 18), db)
+
+        assert {item.id: item.quality_elevation for item in result} == {1: 60, 2: 50, 3: 0}
 
 
 def _build_app(mock_db, user_id: int = OWNER) -> FastAPI:

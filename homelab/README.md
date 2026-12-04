@@ -203,17 +203,20 @@ the schema (see `backend/tests/homelab/test_activity_tags.py`).
 the recorded `activity_laps.intensity`, else `active` (FIT's default, what a lap of an
 unstructured run is). The default is applied when reading, not written into upstream's table,
 so the ~7,000 laps imported without an intensity (GPX, TCX, Strava) need no backfill and stay
-as imported. The training log's quality time and distance are the laps with an effective
+as imported. The training log's quality time, distance and elevation are the laps with an effective
 intensity of `active` or `interval` (Garmin marks structured reps `active` and every lap of a
 free run `interval`), counted only for activities tagged race, workout or NSM; such an activity
-with no laps counts whole. A long run counts only when it is also tagged workout.
+with no laps counts whole. Quality elevation is those laps' `total_ascent` (the activity's
+`elevation_gain` when it has no laps); a lap without a recorded ascent adds nothing.
+A long run counts only when it is also tagged workout.
 With the Time measure, the log also shows **aerobic time**: every activity except workout,
 yoga, strength training, CrossFit, HIIT and physical therapy (types 10, 14, 19, 20, 46, 1001;
 `NON_AEROBIC_TYPES` in `features/trainingLog/utils/trainingLog.ts`). **Quality % is quality
-over aerobic time**, not over the total, so strength sessions don't dilute it. Both follow the
+over aerobic time**, not over the total, so strength sessions don't dilute it (for distance and
+elevation the aerobic and total are the same). Both follow the
 sport filter: tick Run and aerobic time is running time. The Measure pulldown picks the metric
 and how quality shows in one go (Time – Quality Time / Percent, Distance – Quality Miles /
-Percent, Elevation), stored as `?metric=` and `?quality=percent`. The log's filters are saved in
+Percent, Elevation – Quality Feet / Percent), stored as `?metric=` and `?quality=percent`. The log's filters are saved in
 the browser (`endurain:trainingLog:settings`, cleared on logout) and restored when the page is
 opened without any; a link that names a filter wins. Safari draws a native `<select>` shorter
 than the menu buttons beside it unless it has `appearance-none` (upstream's `Select` doesn't, so

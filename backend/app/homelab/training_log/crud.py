@@ -67,18 +67,22 @@ def _owned_visible(user_id: int) -> Select:
     )
 
 
-def _quality(row, is_quality_session: bool, laps: intensity_crud.QualityTotals | None) -> tuple[float, float]:
-    """An activity's quality time and distance.
+def _quality(row, is_quality_session: bool, laps: intensity_crud.QualityTotals | None) -> intensity_crud.QualityTotals:
+    """An activity's quality time, distance and elevation.
 
     Zero unless it is a quality session (by tag). A quality session without
     laps counts whole, as one lap of the default intensity would.
     """
     if not is_quality_session:
-        return 0.0, 0.0
+        return intensity_crud.QualityTotals(0.0, 0.0, 0.0)
     if laps is None:
         timer = float(row.total_timer_time or 0)
-        return (timer if timer > 0 else float(row.total_elapsed_time or 0)), float(max(row.distance or 0, 0))
-    return laps.timer_time, laps.distance
+        return intensity_crud.QualityTotals(
+            timer if timer > 0 else float(row.total_elapsed_time or 0),
+            float(max(row.distance or 0, 0)),
+            float(max(row.elevation_gain or 0, 0)),
+        )
+    return laps
 
 
 def get_training_log_activities(
@@ -149,7 +153,7 @@ def get_training_log_activities(
             local_start = to_local(row.start_time, row.timezone)
             if not start_date <= local_start.date() <= end_date:
                 continue
-            quality_time, quality_distance = _quality(row, row.id in quality_ids, quality.get(row.id))
+            quality_totals = _quality(row, row.id in quality_ids, quality.get(row.id))
             result.append(
                 training_log_schema.TrainingLogActivity(
                     id=row.id,
@@ -162,8 +166,9 @@ def get_training_log_activities(
                     total_elapsed_time=float(row.total_elapsed_time or 0),
                     elevation_gain=row.elevation_gain,
                     tags=tags_schema.sort_tags(tags.get(row.id, set())),
-                    quality_time=quality_time,
-                    quality_distance=quality_distance,
+                    quality_time=quality_totals.timer_time,
+                    quality_distance=quality_totals.distance,
+                    quality_elevation=quality_totals.elevation,
                     load=loads[row.id].load if row.id in loads else None,
                 )
             )

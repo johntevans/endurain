@@ -41,7 +41,6 @@ import {
   aerobicTotal,
   isAerobicActivityType,
   metricHasAerobic,
-  metricHasQuality,
   metricTotal,
   metricValue,
   MIN_CIRCLE_FRACTION,
@@ -114,6 +113,7 @@ function makeLogActivity(overrides: Partial<TrainingLogActivity> = {}): Training
     tags: [],
     qualityTime: 0,
     qualityDistance: 0,
+    qualityElevation: 0,
     load: null,
     ...overrides,
   }
@@ -268,10 +268,20 @@ describe('training log filters', () => {
       { metric: 'distance', quality: 'value' },
       { metric: 'distance', quality: 'percent' },
       { metric: 'elevation', quality: 'value' },
+      { metric: 'elevation', quality: 'percent' },
     ])
     expect(measureOption('distance', 'percent')).toBe('distance-percent')
     expect(measureOption('time', 'value')).toBe('time')
-    expect(measureOption('elevation', 'percent')).toBe('elevation')
+    expect(measureOption('elevation', 'percent')).toBe('elevation-percent')
+    expect(measureLabelKey('elevation', 'imperial', false)).toBe(
+      'trainingLog.measures.elevation.feet',
+    )
+    expect(measureLabelKey('elevation', 'metric', true)).toBe(
+      'trainingLog.measures.elevation.meters',
+    )
+    expect(measureLabelKey('elevation-percent', 'metric', false)).toBe(
+      'trainingLog.measures.elevation-percent',
+    )
     expect(measureLabelKey('distance', 'imperial', false)).toBe(
       'trainingLog.measures.distance.miles',
     )
@@ -322,14 +332,16 @@ describe('training log circles and numbers', () => {
     expect(metricHasAerobic('distance')).toBe(false)
   })
 
-  it('totals quality work and its share, with none for elevation', () => {
-    const workout = makeLogActivity({ qualityTime: 1_800, qualityDistance: 6_000 })
+  it('totals quality work and its share', () => {
+    const workout = makeLogActivity({
+      qualityTime: 1_800,
+      qualityDistance: 6_000,
+      qualityElevation: 45,
+    })
     const easy = makeLogActivity()
     expect(qualityTotal([workout, easy], 'time')).toBe(1_800)
     expect(qualityTotal([workout, easy], 'distance')).toBe(6_000)
-    expect(qualityTotal([workout, easy], 'elevation')).toBe(0)
-    expect(metricHasQuality('time')).toBe(true)
-    expect(metricHasQuality('elevation')).toBe(false)
+    expect(qualityTotal([workout, easy], 'elevation')).toBe(45)
     expect(qualityPercent(1_800, 7_200)).toBe(25)
     expect(qualityPercent(1_000, 3_000)).toBe(33)
     expect(qualityPercent(0, 0)).toBe(0)
@@ -395,6 +407,7 @@ describe('training log service', () => {
         tags: ['long_run', 'race'],
         quality_time: 5_400,
         quality_distance: 21_097,
+        quality_elevation: 35,
         load: 153,
       },
     ])
@@ -418,6 +431,7 @@ describe('training log service', () => {
         tags: ['race', 'long_run'],
         qualityTime: 5_400,
         qualityDistance: 21_097,
+        qualityElevation: 35,
         load: 153,
       },
     ])
@@ -506,6 +520,7 @@ describe('TrainingLogWeek', () => {
         distance: 8_000,
         qualityTime: 1_800,
         qualityDistance: 5_000,
+        qualityElevation: 30,
       }),
       makeLogActivity({
         id: 3,
@@ -581,9 +596,13 @@ describe('TrainingLogWeek', () => {
     await wrapper.setProps({ qualityDisplay: 'value' })
     expect(wrapper.get('[data-testid="training-log-week-quality"]').text()).toBe('5.0 km')
 
+    // Elevation: 30 of 160 m climbed in quality laps.
     await wrapper.setProps({ metric: 'elevation' })
-    expect(wrapper.find('[data-testid="training-log-week-quality"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('Quality')
+    expect(wrapper.find('[data-testid="training-log-week-stats"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="training-log-week-total"]').text()).toBe('160 m')
+    expect(wrapper.get('[data-testid="training-log-week-quality"]').text()).toBe('30 m')
+    await wrapper.setProps({ qualityDisplay: 'percent' })
+    expect(wrapper.get('[data-testid="training-log-week-quality"]').text()).toBe('19%')
   })
 })
 
@@ -615,6 +634,7 @@ describe('TrainingLogYear', () => {
         tags: ['nsm_long'],
         quality_time: 1_800,
         quality_distance: 6_300,
+        quality_elevation: 25,
       },
       {
         id: 2,
@@ -676,7 +696,14 @@ describe('TrainingLogYear', () => {
     expect(wrapper.get('[data-testid="training-log-year-quality"]').text()).toBe('13%')
     await wrapper.setProps({ qualityDisplay: 'value' })
     expect(wrapper.get('[data-testid="training-log-year-quality"]').text()).toBe('30m')
-    await wrapper.setProps({ metric: 'distance' })
+
+    // Elevation: 25 of 250 m climbed in quality laps.
+    await wrapper.setProps({ metric: 'elevation' })
+    expect(wrapper.get('[data-testid="training-log-year-total"]').text()).toContain('250 m')
+    expect(wrapper.get('[data-testid="training-log-year-quality"]').text()).toBe('25 m')
+    await wrapper.setProps({ qualityDisplay: 'percent' })
+    expect(wrapper.get('[data-testid="training-log-year-quality"]').text()).toBe('10%')
+    await wrapper.setProps({ metric: 'distance', qualityDisplay: 'value' })
 
     const restDays = () => wrapper.findAll('[data-testid="training-log-rest"]').length
     const restBefore = restDays()
@@ -848,7 +875,8 @@ describe('TrainingLogView', () => {
       'Time – Quality Percent',
       'Distance – Quality Kilometers',
       'Distance – Quality Percent',
-      'Elevation',
+      'Elevation – Quality Meters',
+      'Elevation – Quality Percent',
     ])
 
     await wrapper.get('#training-log-metric').setValue('time')
@@ -859,7 +887,10 @@ describe('TrainingLogView', () => {
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ metric: 'distance', quality: 'percent' })
 
-    // Elevation has no quality, so it drops the percent setting.
+    await wrapper.get('#training-log-metric').setValue('elevation-percent')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ metric: 'elevation', quality: 'percent' })
+
     await wrapper.get('#training-log-metric').setValue('elevation')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ metric: 'elevation' })

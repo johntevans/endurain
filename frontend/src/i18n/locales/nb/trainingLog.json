@@ -21,7 +21,11 @@
       "meters": "Distance – Quality Meters"
     },
     "distance-percent": "Distance – Quality Percent",
-    "elevation": "Elevation"
+    "elevation": {
+      "feet": "Elevation – Quality Feet",
+      "meters": "Elevation – Quality Meters"
+    },
+    "elevation-percent": "Elevation – Quality Percent"
   },
   "total": {
     "time": "Total Time",

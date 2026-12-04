@@ -128,13 +128,15 @@ class QualityTotals:
 
     timer_time: float
     distance: float
+    elevation: float
 
 
 def get_quality_totals(activity_ids: Iterable[int], db: Session) -> dict[int, QualityTotals]:
     """Sum the quality laps (effective intensity active or interval) of activities.
 
     The caller decides which activities are quality sessions (by tag); this
-    only adds up their laps. Lap time is timer time, else elapsed time.
+    only adds up their laps. Lap time is timer time, else elapsed time; lap
+    elevation is its total ascent.
     Activities without any laps are left out of the result, so the caller can
     count them whole.
 
@@ -155,6 +157,7 @@ def get_quality_totals(activity_ids: Iterable[int], db: Session) -> dict[int, Qu
             Lap.total_timer_time,
             Lap.total_elapsed_time,
             Lap.total_distance,
+            Lap.total_ascent,
             LapIntensityOverride.intensity.label("override"),
         )
         .outerjoin(LapIntensityOverride, LapIntensityOverride.lap_id == Lap.id)
@@ -162,13 +165,19 @@ def get_quality_totals(activity_ids: Iterable[int], db: Session) -> dict[int, Qu
     ).all()
     time: dict[int, float] = {}
     distance: dict[int, float] = {}
+    elevation: dict[int, float] = {}
     for row in rows:
         time.setdefault(row.activity_id, 0.0)
         distance.setdefault(row.activity_id, 0.0)
+        elevation.setdefault(row.activity_id, 0.0)
         intensity, _ = intensity_schema.effective_intensity(row.override, row.intensity)
         if intensity not in intensity_schema.QUALITY_INTENSITIES:
             continue
         lap_time = row.total_timer_time if row.total_timer_time is not None else row.total_elapsed_time
         time[row.activity_id] += max(float(lap_time or 0), 0.0)
         distance[row.activity_id] += max(float(row.total_distance or 0), 0.0)
-    return {activity_id: QualityTotals(time[activity_id], distance[activity_id]) for activity_id in time}
+        elevation[row.activity_id] += max(float(row.total_ascent or 0), 0.0)
+    return {
+        activity_id: QualityTotals(time[activity_id], distance[activity_id], elevation[activity_id])
+        for activity_id in time
+    }

@@ -23,7 +23,6 @@ import {
   matchesSport,
   matchesTag,
   metricHasAerobic,
-  metricHasQuality,
   metricTotal,
   qualityPercent,
   qualityTotal,
@@ -92,9 +91,6 @@ const yearAerobic = computed(() =>
     : null,
 )
 const yearQuality = computed(() => {
-  if (!metricHasQuality(props.metric)) {
-    return null
-  }
   const value = qualityTotal(yearActivities.value, props.metric)
   return props.qualityDisplay === 'percent'
     ? `${qualityPercent(value, yearAerobicValue.value)}%`

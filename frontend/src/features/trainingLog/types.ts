@@ -37,6 +37,8 @@ export interface TrainingLogActivity {
   qualityTime: number
   /** Metres in those laps; 0 for any other activity. */
   qualityDistance: number
+  /** Metres climbed (ascent) in those laps; 0 for any other activity. */
+  qualityElevation: number
   /**
    * Intervals.icu-style training load (`features/trainingLoad`), or `null`
    * when the activity has none (no thresholds set, or before the loads' start).
@@ -53,14 +55,14 @@ export interface TrainingLogRange {
 /** The weekly total and circle size measure (Strava's "Time / Distance / Elevation"). */
 export type TrainingLogMetric = 'time' | 'distance' | 'elevation'
 
-/** How quality reads beside a time or distance total: the amount, or its share of aerobic. */
+/** How quality reads beside a total: the amount, or its share of aerobic. */
 export type QualityDisplay = 'value' | 'percent'
 
 /**
- * One entry of the measure pulldown: a metric and, for time and distance, how
- * quality shows. Stored as `metric` and `quality` (URL and saved settings).
+ * One entry of the measure pulldown: a metric and how quality shows. Stored as
+ * `metric` and `quality` (URL and saved settings).
  */
-export type MeasureOption = 'time' | 'time-percent' | 'distance' | 'distance-percent' | 'elevation'
+export type MeasureOption = TrainingLogMetric | `${TrainingLogMetric}-percent`
 
 /** Sport families that share a colour and a size scale. */
 export type SportFamily = 'run' | 'ride' | 'swim' | 'walk' | 'other'
