@@ -19,11 +19,13 @@ How a week is measured, matching the plan's own definitions:
 - **Long run** is the longest run that is not a session. In a finished week
   it always counts; in the current week only once it reaches 90% of the
   target, so the longest run so far is not mistaken for the long run.
-- **Easy** is every other run that is not a session.
+- **Easy** is the total less quality and the long run: the easy runs and
+  the sessions' warm-ups, rest and cool-downs. Quality, easy and the long
+  run add up to the total, as the targets do (``PlanTargets``).
 - **Race-day runs**, untagged runs on the day of a race (its warm-up and
   cool-down, often recorded separately), belong to the race: they count in
-  the total, as a session's warm-up does, but not as easy running or as the
-  long run.
+  the total and as easy, as a session's warm-up does, but never as the long
+  run.
 - A session the plan excludes from its totals (a race whose week totals
   leave it out) is left out of every figure except distance, with its
   race-day runs.
@@ -152,10 +154,12 @@ def _week_progress(
         if status is plan_schema.WeekStatus.PAST or longest.total_timer_time >= LONG_RUN_DONE_FRACTION * target_long:
             long_run = longest
 
+    total_s = sum(a.total_timer_time for a in counted)
+    quality_s = sum(a.quality_time for a in counted if a.id in session_ids)
     actual = plan_schema.WeekActuals(
-        total_s=sum(a.total_timer_time for a in counted),
-        quality_s=sum(a.quality_time for a in counted if a.id in session_ids),
-        easy_s=sum(a.total_timer_time for a in other_runs) - (long_run.total_timer_time if long_run else 0),
+        total_s=total_s,
+        quality_s=quality_s,
+        easy_s=max(0.0, total_s - quality_s - (long_run.total_timer_time if long_run else 0)),
         long_run=_ref(long_run) if long_run else None,
         distance_m=float(sum(a.distance for a in runs)),
         elevation_m=float(sum(a.elevation_gain or 0 for a in counted)),

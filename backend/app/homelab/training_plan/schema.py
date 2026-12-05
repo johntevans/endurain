@@ -66,9 +66,11 @@ class PlanTargets(BaseModel):
 
     ``total_s`` is all running time: quality, easy, the long run, and the
     warm-ups, cool-downs and rest of sessions. ``quality_s`` is rep and race
-    time only, ``easy_s`` every run that is neither a session nor the long
-    run, so the parts do not add up to the total. ``long_run_s`` is 0 in a
-    week without a long run.
+    time only. ``easy_s`` is everything else but the long run, sessions'
+    warm-ups, rest and cool-downs included, so quality, easy and the long run
+    add up to the total. It is always derived as ``total_s - quality_s -
+    long_run_s``: a plan may send its own figure (often its easy runs alone),
+    and that is replaced. ``long_run_s`` is 0 in a week without a long run.
     """
 
     total_s: int = Field(..., ge=0, le=7 * 86400)
@@ -80,6 +82,11 @@ class PlanTargets(BaseModel):
     prehab: int = Field(default=0, ge=0, le=14)
 
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def _derive_easy(self) -> Self:
+        self.easy_s = max(0, self.total_s - self.quality_s - self.long_run_s)
+        return self
 
 
 class PlanSession(BaseModel):
@@ -184,6 +191,8 @@ class WeekActuals(BaseModel):
 
     Runs only, except the strength and prehab counts. A session the plan
     excludes from its totals is left out of every figure except distance.
+    ``easy_s`` is the total less quality and the long run, so sessions'
+    warm-ups, rest and cool-downs count as easy.
     """
 
     total_s: float = 0
@@ -206,7 +215,8 @@ class WeekRemaining(BaseModel):
     """What is left of the current week's targets.
 
     ``easy_s`` is the total left after the sessions and long run still to
-    come: the easy running that would hit the total. ``days_left`` counts
+    come (whole sessions, warm-ups and cool-downs included): the easy runs
+    that would hit the total. ``days_left`` counts
     today; nothing assumes how many of them are run.
     """
 

@@ -38,7 +38,11 @@ export interface PlanRace {
   goal: string | null
 }
 
-/** A week's targets. `longRunS` is 0 in a week without a long run. */
+/**
+ * A week's targets. `longRunS` is 0 in a week without a long run. `easyS` is the
+ * total less quality and the long run (sessions' warm-ups, rest and cool-downs
+ * included), so quality, easy and the long run add up to the total.
+ */
 export interface PlanTargets {
   totalS: number
   qualityS: number
@@ -59,7 +63,7 @@ export interface PlanSession {
   activity: PlanActivity | null
 }
 
-/** What was run in a week. */
+/** What was run in a week. `easyS` is measured like the target's. */
 export interface WeekActuals {
   totalS: number
   qualityS: number
@@ -72,7 +76,7 @@ export interface WeekActuals {
   prehab: number
 }
 
-/** What is left of the current week. `easyS` is easy running after the sessions and long run left. */
+/** What is left of the current week. `easyS` is the easy runs left after the whole sessions and long run left. */
 export interface WeekRemaining {
   totalS: number
   easyS: number

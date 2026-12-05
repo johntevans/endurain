@@ -157,6 +157,15 @@ class TestDocument:
         assert document.weeks[2].sessions[0].kind is SessionKind.RACE
         assert document.weeks[2].targets == PlanTargets(total_s=120 * MIN)
 
+    def test_easy_target_is_derived_from_total_quality_and_long_run(self):
+        """The plan's own easy figure (its easy runs alone) is replaced, so the parts add up."""
+        document = _document()
+        # Uploaded as 90 and 140: the easy runs without the sessions' warm-ups and cool-downs.
+        assert document.weeks[0].targets.easy_s == (300 - 60 - 90) * MIN
+        assert document.weeks[1].targets.easy_s == (360 - 60 - 100) * MIN
+        assert document.weeks[2].targets.easy_s == 120 * MIN
+        assert PlanTargets(total_s=60 * MIN, quality_s=40 * MIN, long_run_s=40 * MIN).easy_s == 0
+
     @pytest.mark.parametrize(
         ("overrides", "message"),
         [
@@ -205,7 +214,8 @@ class TestProgress:
         assert actual.total_s == (60 + 50 + 60 + 40 + 80) * MIN
         assert actual.quality_s == 60 * MIN
         assert actual.long_run is not None and actual.long_run.id == 7
-        assert actual.easy_s == (50 + 40) * MIN
+        # The easy runs and the sessions' 60 min of warm-up, rest and cool-down.
+        assert actual.easy_s == (50 + 40 + 60) * MIN
         assert actual.distance_m == 50_000
         assert actual.elevation_m == 50 * 4 + 100
         assert (actual.runs, actual.strength, actual.prehab) == (5, 1, 1)
@@ -223,7 +233,7 @@ class TestProgress:
 
         assert week.status is WeekStatus.CURRENT
         assert week.actual.long_run is None
-        assert week.actual.easy_s == 115 * MIN
+        assert week.actual.easy_s == (175 - 30) * MIN
         assert [s.activity.id if s.activity else None for s in week.sessions] == [11, None]
         remaining = week.remaining
         assert remaining is not None
@@ -262,7 +272,7 @@ class TestProgress:
         assert [(s.kind, s.activity.id) for s in week.sessions] == [(SessionKind.SHORT, 22), (SessionKind.MEDIUM, 21)]
         assert [a.id for a in week.extra_sessions] == [23]
         assert week.actual.quality_s == 100 * MIN
-        assert week.actual.easy_s == 0
+        assert week.actual.easy_s == (190 - 100) * MIN
         assert week.remaining.sessions == 0
 
     def test_a_session_excluded_from_totals_counts_only_in_distance(self):
@@ -281,7 +291,7 @@ class TestProgress:
         assert week.actual.distance_m == 52_200
         assert week.actual.runs == 2
 
-    def test_race_day_runs_count_in_the_total_but_not_as_easy_or_long_run(self):
+    def test_race_day_runs_count_in_the_total_and_as_easy_but_not_as_long_run(self):
         activities = [
             _act(51, _day(1, 3), 30),  # warm-up, recorded separately
             _act(52, _day(1, 3), 19, tags=("race",), quality_min=19),
@@ -294,7 +304,7 @@ class TestProgress:
         assert week.actual.quality_s == 19 * MIN
         # The 30 min warm-up is not the long run; the 45 min run is.
         assert week.actual.long_run.id == 54
-        assert week.actual.easy_s == 0
+        assert week.actual.easy_s == (30 + 10) * MIN
         # Week 1 plans no race, so it fills the first open session.
         assert week.sessions[0].activity.id == 52
 

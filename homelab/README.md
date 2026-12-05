@@ -402,8 +402,12 @@ in `backend/app/homelab/training_plan/` (`progress.py` holds the rules) and
   - Quality is the sessions' quality laps, as in the training log.
   - The long run is the longest non-session run. In the current week it counts only from 90%
     of its target, because the namer's `long_run` tag marks the longest run *so far*.
+  - **Easy is the total less quality and the long run**: the easy runs plus the sessions'
+    warm-ups, rest and cool-downs, so the three add up to the total. The easy *target* is
+    derived the same way (`total - quality - long_run`) whatever `easy_s` the upload sends: the
+    owner's plan file sends its easy runs alone, which leaves the session warm-ups uncounted.
   - Untagged runs on a race day (separately recorded warm-up and cool-down) count in the total
-    but not as easy or the long run. A session marked `excluded_from_totals` (a race the
+    and as easy, but never as the long run. A session marked `excluded_from_totals` (a race the
     plan's totals leave out) is dropped from every figure but distance, with its race-day runs.
   - Strength is types 19 and 20, prehab 1001.
 - **Scoring** a finished week: within 5% of a target either way is on target, within 10% amber,
