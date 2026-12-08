@@ -19,8 +19,9 @@ and its database migrations; the image only ships `backend/`), in
 `frontend/src/features/trainingLoad/` and `frontend/src/features/trainingPlan/` and their
 `activityTags.json` / `trainingLog.json` / `lapIntensity.json` / `lapPauses.json` /
 `trainingLoad.json` / `trainingPlan.json` locale files,
-in `frontend/src/features/gearMileage/`, `frontend/src/features/healthCharts/` and
-`frontend/src/features/activityGap/`, in `frontend/vite.config.homelab.ts`, in `backend/app/.gitignore`, in
+in `frontend/src/features/gearMileage/`, `frontend/src/features/healthCharts/`,
+`frontend/src/features/activityGap/` and `frontend/src/features/streamAxis/` (with its
+`streamAxis.json` locale file), in `frontend/vite.config.homelab.ts`, in `backend/app/.gitignore`, in
 `.github/workflows/homelab-image.yml` and in `CLAUDE.md`. Keep it that way where possible:
 **a new file never conflicts with an upstream merge; an edit to an upstream file can.** The
 unavoidable edits to upstream files are small and marked with a `homelab fork` comment, so
@@ -464,6 +465,26 @@ steps, speed-averaged smoothing (5 samples, or 21 when the series is GPS-derived
 average-pace line, and at most six x-axis labels on every stream chart. It needs the chart
 provider options `yRange`, `xMaxTicks` and a series' `legend: false` (upstream edits in
 `useChartProvider.ts` and `chartJsChartProvider.ts`).
+
+**Chart axis: distance or time.** A Distance | Time toggle above the activity charts
+(`frontend/src/features/streamAxis/`) switches every stream chart's x-axis; each activity opens
+on Distance, and one without a distance shows time with no toggle. Upstream spread the
+distance evenly over the sample index, so stops and pace changes skewed it. Now each sample sits
+at its real position, from the `time` every stored waypoint carries (UTC, no zone suffix):
+
+- **Time is moving time.** A gap of more than 10 s between samples is a pause and counts as
+  zero, since the watch writes no samples while paused. On the Garmin runs checked this lands
+  within ~20 s of the timer time.
+- **Distance** integrates the speed stream over moving time (GPS positions when there is no
+  speed stream), scaled to end at the activity's recorded distance; unscaled it was within
+  0.2%. When the viewer may not see pace or speed, distance grows evenly with moving time
+  instead, so the two axes can't be compared to recover the pace.
+
+It draws on a linear x-axis through the chart provider options `xValues`, `xRange`, `xTicks`
+and `xFormat`. The ticks are computed (clock steps for time, 1/2/5 steps for distance, then the
+axis end) and set exactly, because with a fixed min, max and `stepSize` Chart.js spreads the
+ticks evenly over the range instead. The chart panels are keyed by the axis, so a switch
+remounts them with a fresh axis and zoom.
 
 ### Eight Sleep sleep sync
 

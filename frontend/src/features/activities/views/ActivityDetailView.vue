@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { ArrowLeft } from '@lucide/vue'
 
 import type { ActivityOwner, HrZoneBucket } from '@/features/activities/types'
 import type { StreamChart } from '@/features/activities/utils/streams'
+import type { StreamXAxis } from '@/features/streamAxis/utils/streamAxis' // homelab fork
 
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -24,6 +25,7 @@ import ActivityStreamChart from '@/features/activities/components/ActivityStream
 import ActivityWorkoutSets from '@/features/activities/components/ActivityWorkoutSets.vue'
 import ActivityGapPill from '@/features/activityGap/components/ActivityGapPill.vue' // homelab fork
 import WorkoutIntervalsTable from '@/features/lapIntensity/components/WorkoutIntervalsTable.vue' // homelab fork
+import StreamAxisToggle from '@/features/streamAxis/components/StreamAxisToggle.vue' // homelab fork
 import {
   useActivityExerciseTitlesQuery,
   useActivityLapsQuery,
@@ -98,6 +100,13 @@ const showMap = computed(
     trackPoints.value.length > 0,
 )
 
+// homelab fork: the charts plot against distance or moving time; every
+// activity opens on distance.
+const chartAxis = ref<StreamXAxis>('distance')
+watch(activityId, () => {
+  chartAxis.value = 'distance'
+})
+
 const streamCharts = computed(() => {
   if (!activity.value) {
     return []
@@ -107,8 +116,18 @@ const streamCharts = computed(() => {
     activity.value,
     units.value,
     streamMetricVisibility(activity.value, currentUserId.value),
+    chartAxis.value, // homelab fork
   )
 })
+
+// homelab fork: the toggle shows when there is a distance to switch away from
+// and the samples carry the timestamps the axis is built from.
+const showChartAxisToggle = computed(
+  () =>
+    !!activity.value &&
+    activity.value.distance > 0 &&
+    streamCharts.value.some((chart) => chart.render.xValues !== undefined),
+)
 
 const showLaps = computed(
   () =>
@@ -314,8 +333,16 @@ const notFound = computed(() => !isPending.value && !isError.value && activity.v
 
       <ActivityGearCard v-if="isOwner" :activity="activity" :units="units" />
 
+      <!-- homelab fork: distance/time axis for the charts -->
+      <StreamAxisToggle
+        v-if="showChartAxisToggle && chartPanels.length > 0"
+        v-model="chartAxis"
+        class="self-end"
+      />
+
       <div v-if="chartPanels.length > 0" class="grid gap-3 lg:grid-cols-2">
-        <template v-for="panel in chartPanels" :key="panel.key">
+        <!-- homelab fork: keyed by axis too, so a switch remounts with a fresh x-axis -->
+        <template v-for="panel in chartPanels" :key="`${panel.key}-${chartAxis}`">
           <ActivityStreamChart
             v-if="panel.kind === 'chart'"
             :title="t(panel.chart.titleKey)"

@@ -82,6 +82,18 @@ export interface ChartRenderOptions {
   /** homelab fork: caps the x-axis labels and keeps them horizontal. */
   xMaxTicks?: number
   /**
+   * homelab fork: a numeric x value per data point (e.g. distance or moving
+   * time), drawn on a linear axis in place of `labels`. Points sharing an x
+   * value stack, and the gaps between them follow the values.
+   */
+  xValues?: number[]
+  /** homelab fork: with `xValues`, the axis bounds. */
+  xRange?: { min: number; max: number }
+  /** homelab fork: with `xValues`, exactly these x-axis ticks instead of automatic ones. */
+  xTicks?: number[]
+  /** homelab fork: with `xValues`, formats x ticks and the tooltip title. */
+  xFormat?: (value: number) => string
+  /**
    * homelab fork: hovering anywhere over an x position shows every series'
    * value there, instead of only when the pointer is on a line.
    */

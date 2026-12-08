@@ -128,8 +128,17 @@ export function buildChartConfiguration(
   palette: readonly string[] = DEFAULT_CHART_PALETTE,
 ): ChartConfiguration<'line' | 'bar'> {
   const type: 'line' | 'bar' = options.kind === 'bar' ? 'bar' : 'line'
+  // homelab fork: numeric x values put the points on a linear axis.
+  const xValues = type === 'line' ? options.xValues : undefined
 
-  const datasets: ChartDataset<'line' | 'bar'>[] = options.series.map((series, index) => {
+  const datasets: ChartDataset<'line' | 'bar'>[] = options.series.map((rawSeries, index) => {
+    // homelab fork: {x, y} points when the x-axis is numeric.
+    const series = xValues
+      ? {
+          ...rawSeries,
+          data: rawSeries.data.map((y, i) => ({ x: xValues[i] ?? Number.NaN, y })) as never,
+        }
+      : rawSeries
     const color = colorFor(index, series.color, palette)
     // A dashed series is a reference/target line: render it as a dashed line
     // overlay regardless of the chart's geometry, so it sits on top of bars as a
@@ -202,7 +211,12 @@ export function buildChartConfiguration(
             // X value (tooltip title): append the axis unit (e.g. `0.7 km`) so a
             // hover is self-describing. Distance-less charts pass no unit.
             title: (items) => {
-              const raw = items[0]?.label ?? ''
+              // homelab fork: a numeric x-axis formats the point's x value.
+              const x = xValues ? items[0]?.parsed?.x : undefined
+              const raw =
+                options.xFormat && typeof x === 'number'
+                  ? options.xFormat(x)
+                  : (items[0]?.label ?? '')
               return options.xUnit && raw ? `${raw} ${options.xUnit}` : raw
             },
             // Y value: `<series>: <formatted>` using the domain formatter.
@@ -235,6 +249,29 @@ export function buildChartConfiguration(
           // homelab fork: optional label cap.
           ...(options.xMaxTicks
             ? { ticks: { maxTicksLimit: options.xMaxTicks, maxRotation: 0 } }
+            : {}),
+          // homelab fork: a linear axis for numeric x values.
+          ...(xValues
+            ? {
+                type: 'linear' as const,
+                min: options.xRange?.min,
+                max: options.xRange?.max,
+                // Exact ticks: with fixed bounds and a step, Chart.js spreads the
+                // ticks evenly over the range instead of on the step.
+                ...(options.xTicks
+                  ? {
+                      afterBuildTicks: (axis: { ticks: Array<{ value: number }> }) => {
+                        axis.ticks = (options.xTicks ?? []).map((value) => ({ value }))
+                      },
+                    }
+                  : {}),
+                ticks: {
+                  maxRotation: 0,
+                  ...(options.xFormat
+                    ? { callback: (value: number | string) => options.xFormat?.(Number(value)) }
+                    : {}),
+                },
+              }
             : {}),
         },
         y: {

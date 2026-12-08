@@ -34,6 +34,12 @@ import {
 } from './format'
 import { activityDuration, distinctElapsedTime } from './metrics'
 import { shapeStreamChart } from './homelabPaceChart' // homelab fork
+import {
+  applyStreamXAxis,
+  resolveStreamAxis,
+  type StreamAxisChoice,
+  type StreamXAxis,
+} from '@/features/streamAxis/utils/streamAxis' // homelab fork
 
 /** Maps a numeric stream type to its metric kind. */
 const METRIC_BY_TYPE: Record<number, StreamMetric> = {
@@ -423,12 +429,14 @@ export interface StreamChart {
  * @param stream - The metric stream.
  * @param activity - The activity domain model (type, distance, aggregate stats).
  * @param units - The user's unit system.
+ * @param streamAxis - homelab fork: the distance/time axis, or `null` for upstream's.
  * @returns The chart model, or `null`.
  */
 export function buildStreamChart(
   stream: ActivityStream,
   activity: Activity,
   units: Units,
+  streamAxis: StreamAxisChoice | null = null, // homelab fork
 ): StreamChart | null {
   const metric = METRIC_BY_TYPE[stream.streamType]
   if (!metric || stream.waypoints.length === 0) {
@@ -446,17 +454,23 @@ export function buildStreamChart(
   return {
     metric,
     titleKey: METRIC_TITLE_KEY[metric],
-    // homelab fork: shapeStreamChart inverts, smooths and scales pace.
-    render: shapeStreamChart(metric, activity, units, {
-      // All metric charts render as lines with a gradient fill for visual
-      // consistency. The y-tick/tooltip formatter renders pace as M:SS.
-      kind: 'line',
-      series: [{ label: METRIC_TITLE_KEY[metric], data, color: METRIC_COLOR[metric] }],
-      labels: xAxis.labels,
-      xUnit: xAxis.unit,
-      valueFormat: valueFormatter(metric, type, units),
-      zoom: true,
-    }),
+    // homelab fork: shapeStreamChart inverts, smooths and scales pace;
+    // applyStreamXAxis places samples by distance or moving time.
+    render: applyStreamXAxis(
+      shapeStreamChart(metric, activity, units, {
+        // All metric charts render as lines with a gradient fill for visual
+        // consistency. The y-tick/tooltip formatter renders pace as M:SS.
+        kind: 'line',
+        series: [{ label: METRIC_TITLE_KEY[metric], data, color: METRIC_COLOR[metric] }],
+        labels: xAxis.labels,
+        xUnit: xAxis.unit,
+        valueFormat: valueFormatter(metric, type, units),
+        zoom: true,
+      }),
+      stream,
+      streamAxis,
+      units,
+    ),
     stats: buildStreamStats(metric, activity, units),
   }
 }
@@ -471,6 +485,7 @@ export function buildStreamChart(
  * @param units - The user's unit system.
  * @param isMetricVisible - Predicate deciding whether a metric is visible to
  *   the current viewer (owner vs. privacy flags).
+ * @param axis - homelab fork: plot against distance (default) or moving time.
  * @returns The ordered, visible, type-relevant chart models.
  */
 export function buildStreamCharts(
@@ -478,8 +493,10 @@ export function buildStreamCharts(
   activity: Activity,
   units: Units,
   isMetricVisible: (metric: StreamMetric) => boolean,
+  axis: StreamXAxis = 'distance', // homelab fork
 ): StreamChart[] {
   const type = activity.activityType
+  const streamAxis = resolveStreamAxis(streams, activity, isMetricVisible, axis) // homelab fork
   const byMetric = new Map<StreamMetric, StreamChart>()
   for (const stream of streams) {
     const metric = METRIC_BY_TYPE[stream.streamType]
@@ -491,7 +508,7 @@ export function buildStreamCharts(
     ) {
       continue
     }
-    const chart = buildStreamChart(stream, activity, units)
+    const chart = buildStreamChart(stream, activity, units, streamAxis) // homelab fork: streamAxis
     if (chart) {
       byMetric.set(metric, chart)
     }

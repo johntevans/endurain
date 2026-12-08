@@ -31,6 +31,8 @@ import enTrainingLoad from './locales/en/trainingLoad.json'
 import enTrainingPlan from './locales/en/trainingPlan.json'
 // Homelab fork: nightly HRV and heart rate (features/sleepMetrics).
 import enSleepMetrics from './locales/en/sleepMetrics.json'
+// Homelab fork: activity chart axis (features/streamAxis).
+import enStreamAxis from './locales/en/streamAxis.json'
 
 /**
  * English message set, assembled from one file per feature namespace. The
@@ -61,6 +63,7 @@ const en = {
   trainingLoad: enTrainingLoad, // homelab fork
   trainingPlan: enTrainingPlan, // homelab fork
   sleepMetrics: enSleepMetrics, // homelab fork
+  streamAxis: enStreamAxis, // homelab fork
 }
 
 /**
