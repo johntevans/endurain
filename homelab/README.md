@@ -679,6 +679,29 @@ optional `page` and `numRecords` in `health/services/health.ts`, the chart query
 - **The x-axis is categorical**, here and on the HRV and Resting HR charts: records sit evenly
   spaced, so a stretch with no records takes no width and the tick dates are unevenly apart.
 
+### Garmin token refresh
+
+**Upstream lets the Garmin link die after its refresh token expires**, and the fork fixes it in
+`backend/app/homelab/garmin_tokens.py`. garminconnect refreshes the DI access token in memory
+about once a day, and every refresh returns a new refresh token valid for 30 days
+(`refresh_token_expires_in: 2591999`). Upstream saves tokens only when the account is linked,
+so every sync reloaded the link-day refresh token and discarded the new ones. Production's link
+of 2026-10-13 died that way on 2026-12-14 (a 401, then "Unlinking account"), about 62 days in.
+The login-issued token evidently outlives 30 days; its real lifetime is not known.
+
+- **Every successful refresh is saved**, access token included, so a sync starts with a valid
+  access token and Garmin sees one refresh a day rather than one per run. One upstream edit:
+  `login_garminconnect_using_tokens` in `modules/garmin/utils.py`, marked `homelab fork`. It
+  covers every caller: activities, health, gear and the Withings push.
+- **It hooks garminconnect's private `Client._refresh_di_token`** on each client instance.
+  If an upgrade renames it, the fork logs a warning and `tests/homelab/test_garmin_tokens.py`
+  fails, since those tests drive the real library through `_refresh_session`.
+- **The row is matched by the encrypted refresh token it was loaded with**, and is updated only
+  while it still holds it, so an unlink or a re-link in the meantime wins.
+- **A rotated refresh token keeps working** (measured 2026-12-14), so two jobs refreshing from
+  the same token at once cannot break the link; whichever saves second wins.
+- Upstream has the same bug, so this is a candidate for an upstream pull request.
+
 ## Dev stack
 
 Runs on the Claude session host (`johns-mac-mini-old`) in OrbStack, with a **copy of

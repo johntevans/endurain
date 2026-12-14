@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 import core.cryptography as core_cryptography
 import core.logger as core_logger
+import homelab.garmin_tokens as homelab_garmin_tokens  # homelab fork
 import modules.garmin.mfa_code_store as garmin_mfa_code_store
 import modules.users.users_integrations.crud as user_integrations_crud
 import modules.users.users_integrations.schema as user_integrations_schema
@@ -143,6 +144,8 @@ def login_garminconnect_using_tokens(token):
 
         # Restore session from stored DI tokens
         garmin.client.loads(deserialize_garmin_token(token))
+        # homelab fork: save the tokens each refresh rotates, or the link dies (homelab/garmin_tokens.py)
+        homelab_garmin_tokens.keep_refreshed_tokens(garmin, token)
         return garmin
     except (
         garminconnect.GarminConnectAuthenticationError,
