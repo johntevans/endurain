@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 import core.logger as core_logger
 import homelab.eight_sleep.client as homelab_eight_sleep_client  # homelab fork
+import homelab.garmin_tokens as homelab_garmin_tokens  # homelab fork
 import homelab.withings.tokens as homelab_withings_tokens  # homelab fork
 import modules.garmin.utils as garmin_utils
 import modules.health.health_sleep.crud as health_sleep_crud
@@ -13,9 +14,7 @@ import modules.health.health_steps.crud as health_steps_crud
 import modules.health.health_steps.schema as health_steps_schema
 import modules.health.health_weight.crud as health_weight_crud
 import modules.health.health_weight.schema as health_weight_schema
-import modules.notifications.utils as notifications_utils
 import modules.users.users.crud as users_crud
-import modules.users.users_integrations.crud as user_integrations_crud
 import modules.websocket.manager as websocket_manager_module
 from core.database import SessionLocal
 
@@ -532,11 +531,7 @@ async def get_user_garminconnect_health_by_dates(
             logger.info(f"User {user_id}: {num_garminconnect_ds_processed} Garmin Connect daily steps processed")
             logger.info(f"User {user_id}: {num_garminconnect_sleep_processed} Garmin Connect sleep data processed")
         except garminconnect.GarminConnectAuthenticationError as err:
-            logger.error(
-                f"Garmin Connect token expired for user {user_id}. Unlinking account. User must re-link: {err}",
-                exc_info=err,
-            )
-            user_integrations_crud.unlink_garminconnect_account(user_id, db)
-            await notifications_utils.create_garmin_token_expired_notification(user_id, ws_manager)
+            # homelab fork: keep the link rather than unlink (homelab/garmin_tokens.py)
+            homelab_garmin_tokens.report_refused_token(user_id, "wellness data", err)
         except Exception as err:
             logger.error(f"Error in get_user_garminconnect_health_by_dates: {err}", exc_info=err)

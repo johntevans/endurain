@@ -9,7 +9,10 @@ import base64
 import json
 import time
 from collections.abc import Iterator
+from datetime import datetime
 from unittest.mock import MagicMock
+
+import garminconnect
 
 import pytest
 from cryptography.fernet import Fernet
@@ -18,6 +21,7 @@ from sqlalchemy.orm import Session
 
 import core.cryptography as core_cryptography
 import homelab.garmin_tokens as garmin_tokens
+import modules.garmin.activity_utils as garmin_activity_utils
 import modules.garmin.utils as garmin_utils
 import modules.users.users_integrations.models as integrations_models
 from tests._helpers.db import create_sqlite_session
@@ -80,13 +84,14 @@ def _decrypted(token: dict) -> tuple[str, str]:
 class _Garmin:
     """Answers DI refreshes the way Garmin does: a new access and refresh token each time."""
 
-    def __init__(self, ok: bool = True):
+    def __init__(self, ok: bool = True, body: str = ""):
         self.ok = ok
+        self.body = body
         self.calls = 0
 
     def post(self, url, **kwargs):
         self.calls += 1
-        response = MagicMock(ok=self.ok, status_code=200 if self.ok else 401, text="")
+        response = MagicMock(ok=self.ok, status_code=200 if self.ok else 400, text=self.body)
         response.json.return_value = {
             "access_token": _jwt(time.time() + 86400 + self.calls),
             "refresh_token": f"refresh-{self.calls}",
@@ -208,3 +213,99 @@ class TestKeepRefreshedTokens:
         garmin_tokens.keep_refreshed_tokens(garmin, _stored())
 
         assert not hasattr(client, "_refresh_di_token")
+
+
+@pytest.fixture
+def log(monkeypatch) -> MagicMock:
+    logger = MagicMock()
+    monkeypatch.setattr(garmin_tokens, "logger", logger)
+    return logger
+
+
+def _messages(logger: MagicMock, level: str) -> list[str]:
+    return [c.args[0] for c in getattr(logger, level).call_args_list]
+
+
+class TestRefreshIsLogged:
+    """garminconnect logs a refused refresh only at DEBUG; the fork logs Garmin's answer."""
+
+    def test_a_refused_refresh_logs_the_status_and_body_without_the_token(self, db, monkeypatch, log):
+        stored = _stored()
+        _link(db, stored)
+        body = '{"error":"invalid_grant","error_description":"Invalid refresh token: refresh-0"}'
+        garmin = _client(db, stored, _Garmin(ok=False, body=body), monkeypatch)
+
+        garmin.client._refresh_session()
+
+        (warning,) = _messages(log, "warning")
+        assert "HTTP 400" in warning
+        assert "invalid_grant" in warning
+        assert "refresh-0" not in warning
+        assert "<refresh token>" in warning
+
+    def test_a_successful_refresh_logs_lifetimes_but_no_token(self, db, monkeypatch, log):
+        stored = _stored()
+        _link(db, stored)
+        garmin = _client(db, stored, _Garmin(), monkeypatch)
+
+        garmin.client._refresh_session()
+
+        refreshed = next(m for m in _messages(log, "info") if m.startswith("Garmin Connect tokens refreshed:"))
+        assert "access exp " in refreshed
+        assert "refresh_token_expires_in 2591999" in refreshed
+        assert "refresh token rotated" in refreshed
+        assert "refresh-1" not in refreshed
+        assert garmin.client.di_token not in refreshed
+
+    def test_the_post_is_restored_after_a_refresh(self, db, monkeypatch, log):
+        stored = _stored()
+        _link(db, stored)
+        api = _Garmin()
+        garmin = _client(db, stored, api, monkeypatch)
+
+        garmin.client._refresh_session()
+
+        assert garmin.client._http_post == api.post
+
+    def test_the_library_post_is_used_when_there_is_no_override(self, db, monkeypatch, log):
+        stored = _stored()
+        _link(db, stored)
+        api = _Garmin()
+        monkeypatch.setattr(garmin_tokens, "SessionLocal", lambda: Session(bind=db.bind))
+        garmin = garmin_utils.login_garminconnect_using_tokens(stored)
+        monkeypatch.setattr(type(garmin.client), "_http_post", lambda self, url, **kw: api.post(url, **kw))
+
+        garmin.client._refresh_session()
+
+        assert "_http_post" not in vars(garmin.client)
+        assert _decrypted(_row_token(db))[1] == "refresh-1"
+
+    def test_a_token_without_a_refresh_token_warns(self, log):
+        garmin = MagicMock()
+
+        garmin_tokens.keep_refreshed_tokens(garmin, {"di_token": "x"})
+
+        assert any("no refresh token" in m for m in _messages(log, "warning"))
+
+
+class TestARefusedTokenKeepsTheLink:
+    def test_the_activity_sync_logs_and_keeps_the_token(self, db, monkeypatch, log):
+        stored = _stored()
+        _link(db, stored)
+        client = MagicMock()
+        client.get_activities_by_date.side_effect = garminconnect.GarminConnectAuthenticationError(
+            "Authentication failed: API Error 401"
+        )
+        unlink = MagicMock()
+        monkeypatch.setattr(garmin_activity_utils, "_unlink_expired_account", unlink)
+
+        result = garmin_activity_utils.fetch_and_process_activities_by_dates(
+            client, datetime(2026, 12, 15), datetime(2026, 12, 16), 1
+        )
+
+        assert result is None
+        unlink.assert_not_called()
+        assert _row_token(db) == stored
+        (error,) = _messages(log, "error")
+        assert "refused the stored token for user 1" in error
+        assert "Keeping the link" in error

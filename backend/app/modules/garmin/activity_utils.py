@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 import core.async_bridge as core_async_bridge
 import core.file_uploads as file_uploads
 import core.logger as core_logger
+import homelab.garmin_tokens as homelab_garmin_tokens  # homelab fork
 import modules.activities.activity.integration_service as activity_integration
 import modules.activities.activity.schema as activity_schema
 import modules.activities.activity_ingestion.integration_service as activity_ingestion_integration
@@ -150,11 +151,8 @@ def fetch_and_process_activities_by_dates(
             str(end_date.date()),
         )
     except garminconnect.GarminConnectAuthenticationError as err:
-        logger.error(
-            f"Garmin Connect token expired for user {user_id}. Unlinking account. User must re-link: {err}",
-            exc_info=err,
-        )
-        _unlink_expired_account(user_id)
+        # homelab fork: keep the link rather than unlink (homelab/garmin_tokens.py)
+        homelab_garmin_tokens.report_refused_token(user_id, "activities", err)
         return None
     except Exception as err:
         logger.error(

@@ -698,8 +698,25 @@ The login-issued token evidently outlives 30 days; its real lifetime is not know
   fails, since those tests drive the real library through `_refresh_session`.
 - **The row is matched by the encrypted refresh token it was loaded with**, and is updated only
   while it still holds it, so an unlink or a re-link in the meantime wins.
-- **A rotated refresh token keeps working** (measured 2026-12-14), so two jobs refreshing from
-  the same token at once cannot break the link; whichever saves second wins.
+- **A rotated refresh token kept working** in one test on 2026-12-14. Treat that as unproven:
+  see the next bullet.
+- **That fix alone did not hold** (2026-12-16). The link made at 23:08 UTC on 2026-12-14 died
+  at its first refresh, about 25 h later: a 401 at 00:26 UTC on 12-16, and no refresh was ever
+  saved. garminconnect swallows a refused refresh and logs it only at DEBUG, so what Garmin
+  answered was lost, and the 30-day-expiry explanation above is in doubt (the 10-13 link had
+  refreshed from one token for 62 days). Since the deploy of 2026-12-16 (the commit after
+  `4811c58`) every refresh is logged by `_refresh_logged`:
+  - `Garmin Connect token refresh refused: HTTP <status>: '<body>'` (WARNING; the old refresh
+    token is masked in the body), or `... refresh failed: <error>` with no HTTP answer;
+  - `Garmin Connect tokens refreshed: access iat …, access exp …, expires_in …,
+    refresh_token_expires_in …, refresh token rotated|unchanged` (INFO; never a token).
+- **A refused token no longer unlinks the account** (`report_refused_token`, two upstream
+  edits marked `homelab fork` in `activity_utils.py` and `health_utils.py`). Upstream deleted
+  the token on any `GarminConnectAuthenticationError`, which forces an MFA re-link and
+  destroys the evidence. Now it logs `Garmin Connect refused the stored token for user N
+  (activities|wellness data). Keeping the link …` at ERROR and the next hourly run tries
+  again. No in-app notification is raised; homelab-ops' `endurain-garmin` check pages instead.
+  To re-link a dead token, unlink and link again in Settings.
 - Upstream has the same bug, so this is a candidate for an upstream pull request.
 
 ## Dev stack
